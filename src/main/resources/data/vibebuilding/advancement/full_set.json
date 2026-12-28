@@ -1,0 +1,57 @@
+{
+  "display": {
+    "icon": {
+      "id": "vibebuilding:vibecoded_chestplate"
+    },
+    "title": {
+      "translate": "advancement.vibebuilding.full_set"
+    },
+    "description": {
+      "translate": "advancement.vibebuilding.full_set.desc"
+    },
+    "frame": "challenge"
+  },
+  "criteria": {
+    "has_0": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "vibebuilding:vibecoded_helmet"
+          }
+        ]
+      }
+    },
+    "has_1": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "vibebuilding:vibecoded_chestplate"
+          }
+        ]
+      }
+    },
+    "has_2": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "vibebuilding:vibecoded_leggings"
+          }
+        ]
+      }
+    },
+    "has_3": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "vibebuilding:vibecoded_boots"
+          }
+        ]
+      }
+    }
+  },
+  "parent": "vibebuilding:core"
+}

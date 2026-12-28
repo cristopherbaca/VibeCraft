@@ -2,7 +2,7 @@
 
 Built for Minecraft 1.21.1, NeoForge 21.1.268, Java 21. Every mod below is optional.
 
-| Mod | Minecraft | Loader | Version | Requires | Status with CreatePilot | Source | Checked |
+| Mod | Minecraft | Loader | Version | Requires | Status with VibeBuilding | Source | Checked |
 |---|---|---|---|---|---|---|---|
 | create | 1.21.1 | NeoForge | 6.0.10+mc1.21.1 | none | Tested: machine test, stress, settings, recipes | [Modrinth](https://modrinth.com/mod/create) | 2026-12-27 |
 | create-aeronautics | 1.21.1 | NeoForge | 1.3.3+mc1.21.1 | create, sable | Tested: assembly, sails, propeller thrust. Stable flight, helicopters, airships and cars not tested | [Modrinth](https://modrinth.com/mod/create-aeronautics) | 2026-12-27 |
@@ -24,7 +24,7 @@ Everything except Central Kitchen was started together, as a server and as a cli
 
 ## Tested in a running game
 
-Platform of 25 blocks and undo; rejecting bad blocks, positions and tools; cancel part-way and undo; mechanical press turning iron into a sheet; vehicle assembled, pushed by its propeller, removed by undo; schematic save and place; reading all 3,702 blocks of the installed mods; the /claude commands; the armor set and sword; and two real AI requests through Claude Code: the platform, and a furnished cottage asked for in the Claude window.
+Platform of 25 blocks and undo; rejecting bad blocks, positions and tools; cancel part-way and undo; mechanical press turning iron into a sheet; vehicle assembled, pushed by its propeller, removed by undo; schematic save and place; reading all 3,702 blocks of the installed mods; the /claude commands; the armor set, the sword, its shockwave and where its teleport lands; the pickaxe; marking an area with the tablet; every recipe; a Create belt made in two clicks; refusing fire, lava, explosives, huge boxes and unloaded areas; and four real AI requests through Claude Code: the platform, a small cabin, a watchtower, and a furnished cottage asked for in the Claude window.
 
 ## Not tested yet
 
@@ -33,21 +33,10 @@ Platform of 25 blocks and undo; rejecting bad blocks, positions and tools; cance
 - AI-designed factories, terrain flattening, trains, aircraft that fly stably, helicopters, airships and cars
 - Multiplayer servers, and the JAR inside a CurseForge profile
 
-## Known problems (found in review, not fixed yet)
-
-Use a test world or a backup until these are fixed.
-
-- The AI may click with almost any item, including lava and fire. Undo cannot fully reverse that.
-- Vehicle assembly does not apply the block limits or ask before moving many blocks.
-- The large-removal question can be missed: it looks at one step at a time and ignores blocks replaced by other blocks.
-- Extreme coordinates can get past the size check and use up all memory.
-- Chunks that are not loaded are not refused, which can freeze the game for seconds.
-- Belts cannot be placed, because the connector forgets the first shaft between clicks.
-- If an undo fails with an error, building and undo stay blocked until the world is reopened.
-- With an API key: a cut-off tool call, a stalled connection or an overload during a reply can stop or hang a build.
-
 ## Known limits
 
+- Undo restores blocks, but not water that has already flowed away from where the AI used a bucket.
+- The AI only works in loaded chunks. For something far away, go there first.
 - Create trains are assembled in the station's own screen, so the last step is yours.
 - Placing a schematic does not restore machine contents or settings.
 - Schematic Gen is not integrated: no mod or documented interface by that name was found. Create .nbt files work directly.
