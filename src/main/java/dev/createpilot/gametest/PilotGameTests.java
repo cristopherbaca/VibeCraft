@@ -192,6 +192,13 @@ public final class PilotGameTests {
         for (var slot : slots) if (set.containsKey(slot.name())) p.setItemSlot(slot, set.get(slot.name()));
         VibecodedGear.tick(p);
         check(p.mayFly() && p.getMaxHealth() == 100, "flight and 100 health");
+        p.tickCount = 20;
+        VibecodedGear.tick(p);
+        p.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+        int swing = 0;
+        while (p.swinging && swing < 50) { p.aiStep(); swing++; }
+        CreatePilot.LOGGER.info("[test] arm swing lasts {} ticks", swing);
+        check(p.hasEffect(net.minecraft.world.effect.MobEffects.NIGHT_VISION) && swing >= 6, "the arm swing must stay visible, lasted " + swing);
         check(!p.hurt(hit, 1000) && p.isAlive(), "nothing may hurt the wearer");
         p.kill();
         p.hurt(h.getLevel().damageSources().fellOutOfWorld(), Float.MAX_VALUE);

@@ -152,7 +152,8 @@ public final class VibecodedGear {
 
     public static void tick(Player p) {
         boolean full = wearsFullSet(p);
-        for (Bonus b : List.of(new Bonus(NeoForgeMod.CREATIVE_FLIGHT, 1), new Bonus(Attributes.MAX_HEALTH, 80), new Bonus(Attributes.MOVEMENT_SPEED, 0.1), new Bonus(Attributes.STEP_HEIGHT, 1))) {
+        for (Bonus b : List.of(new Bonus(NeoForgeMod.CREATIVE_FLIGHT, 1), new Bonus(Attributes.MAX_HEALTH, 80), new Bonus(Attributes.MOVEMENT_SPEED, 0.1), new Bonus(Attributes.STEP_HEIGHT, 1),
+                new Bonus(Attributes.BLOCK_BREAK_SPEED, 1))) {
             var a = p.getAttribute(b.attribute);
             if (a == null || a.hasModifier(BONUS_ID) == full) continue;
             if (full) a.addTransientModifier(new AttributeModifier(BONUS_ID, b.amount, AttributeModifier.Operation.ADD_VALUE));
@@ -167,7 +168,8 @@ public final class VibecodedGear {
         p.getActiveEffects().stream().map(MobEffectInstance::getEffect).filter(x -> x.value().getCategory() == MobEffectCategory.HARMFUL).toList().forEach(p::removeEffect);
         p.getFoodData().eat(20, 1);
         p.clearFire();
-        for (var effect : List.of(MobEffects.NIGHT_VISION, MobEffects.WATER_BREATHING, MobEffects.DIG_SPEED))
-            p.addEffect(new MobEffectInstance(effect, 300, effect == MobEffects.DIG_SPEED ? 4 : 0, true, false, false));
+        // No Haste here: it also shortens the arm swing until it cannot be seen. BLOCK_BREAK_SPEED above digs as fast.
+        for (var effect : List.of(MobEffects.NIGHT_VISION, MobEffects.WATER_BREATHING))
+            p.addEffect(new MobEffectInstance(effect, 300, 0, true, false, false));
     }
 }
