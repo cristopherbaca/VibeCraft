@@ -1,0 +1,32 @@
+{
+  "display": {
+    "icon": {
+      "id": "vibecraft:blueprint_tablet"
+    },
+    "title": {
+      "translate": "advancement.vibecraft.root"
+    },
+    "description": {
+      "translate": "advancement.vibecraft.root.desc"
+    },
+    "frame": "task",
+    "background": "minecraft:textures/block/crying_obsidian.png"
+  },
+  "criteria": {
+    "has_0": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:amethyst_shard"
+          }
+        ]
+      }
+    }
+  },
+  "rewards": {
+    "recipes": [
+      "vibecraft:blueprint_tablet"
+    ]
+  }
+}

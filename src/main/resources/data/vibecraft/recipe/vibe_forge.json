@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "AAA",
+    "OCO",
+    "OIO"
+  ],
+  "key": {
+    "A": {
+      "item": "vibecraft:vibe_alloy"
+    },
+    "O": {
+      "item": "minecraft:obsidian"
+    },
+    "C": {
+      "item": "vibecraft:vibe_crystal"
+    },
+    "I": {
+      "item": "minecraft:iron_block"
+    }
+  },
+  "result": {
+    "id": "vibecraft:vibe_forge",
+    "count": 1
+  }
+}

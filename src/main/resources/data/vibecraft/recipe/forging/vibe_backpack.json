@@ -1,0 +1,25 @@
+{
+  "type": "vibecraft:forging",
+  "ingredients": [
+    {
+      "item": "vibecraft:vibe_alloy",
+      "count": 4
+    },
+    {
+      "item": "vibecraft:vibe_essence",
+      "count": 2
+    },
+    {
+      "item": "minecraft:chest",
+      "count": 4
+    },
+    {
+      "item": "minecraft:leather",
+      "count": 4
+    }
+  ],
+  "result": {
+    "id": "vibecraft:vibe_backpack",
+    "count": 1
+  }
+}

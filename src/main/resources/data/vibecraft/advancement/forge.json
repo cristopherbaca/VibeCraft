@@ -1,0 +1,27 @@
+{
+  "parent": "vibecraft:root",
+  "display": {
+    "icon": {
+      "id": "vibecraft:vibe_forge"
+    },
+    "title": {
+      "translate": "advancement.vibecraft.forge"
+    },
+    "description": {
+      "translate": "advancement.vibecraft.forge.desc"
+    },
+    "frame": "task"
+  },
+  "criteria": {
+    "has_vibe_forge": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "vibecraft:vibe_forge"
+          }
+        ]
+      }
+    }
+  }
+}

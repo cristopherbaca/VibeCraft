@@ -1,0 +1,90 @@
+package dev.vibecraft.ui;
+
+import dev.vibecraft.ai.AiException;
+import dev.vibecraft.ai.Connection;
+import dev.vibecraft.ai.Connections;
+import dev.vibecraft.mod.VibeCraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+
+/** How requests are shared between connections, how hard the AI thinks, and access for outside programs. */
+public final class SettingsScreen extends VibeScreen {
+    private static final List<String> EFFORTS = List.of("low", "medium", "high", "xhigh", "max"), KINDS = List.of("chat", "build", "engineering", "private");
+    private final Connections all = VibeCraft.connections();
+    private final List<Row> rows = new ArrayList<>();
+
+    private record Row(String key, int y) {}
+
+    public SettingsScreen(Screen parent) { super(parent, "settings.title"); }
+
+    @Override
+    protected void build(int x, int y, int width) {
+        rows.clear();
+        int at = y - 2;
+        at = row(x, at, width, "settings.auto", onOff(all.autoRoute()), () -> all.change(d -> d.autoRoute = !d.autoRoute));
+        for (String kind : KINDS) if (all.autoRoute() || kind.equals("private")) at = row(x, at, width, "settings.role." + kind, name(all.role(kind)), () -> {
+            String next = next(all.role(kind), kind.equals("private"));
+            all.change(d -> d.roles.put(kind, next));
+        });
+        at = row(x, at, width, "settings.fallback", onOff(!all.fallbacks().isEmpty()), () -> all.change(d -> {
+            if (d.fallbacks.isEmpty()) d.connections.forEach(c -> d.fallbacks.add(c.id)); else d.fallbacks.clear();
+        }));
+        at = row(x, at, width, "settings.teamwork", all.teamwork() ? name(all.helper()) : onOff(false), () -> {
+            String next = next(all.teamwork() ? all.helper() : "", false);
+            all.change(d -> { d.helper = next; d.teamwork = !next.isEmpty(); });
+        });
+        var service = VibeCraft.service();
+        at = row(x, at, width, "settings.mcp", text("settings.mcp." + all.externalMcp()), () -> {
+            all.change(d -> d.externalMcp = switch (all.externalMcp()) { case "off" -> "read"; case "read" -> "build"; default -> "off"; });
+            dev.vibecraft.mcp.ExternalMcp.apply(minecraft.getSingleplayerServer(), VibeCraft.service(), all);
+            String problem = dev.vibecraft.mcp.ExternalMcp.problem();
+            message = problem.isEmpty() ? text("settings.mcp." + all.externalMcp() + ".help") : Component.literal(problem);
+        });
+        if (!dev.vibecraft.mcp.ExternalMcp.url().isEmpty()) {
+            button(x, at, width, Style.QUIET, () -> text("settings.mcp.copy", dev.vibecraft.mcp.ExternalMcp.url()), () -> { minecraft.keyboardHandler.setClipboard(dev.vibecraft.mcp.ExternalMcp.clientConfig()); message = text("settings.mcp.copied"); });
+            at += 22;
+        }
+        if (service != null) at = row(x, at, width, "settings.effort", Component.literal(service.config.effort), () -> {
+            service.config.effort = EFFORTS.get((EFFORTS.indexOf(service.config.effort) + 1) % EFFORTS.size());
+            service.config.save();
+        });
+    }
+
+    private static Component onOff(boolean on) { return text(on ? "on" : "off"); }
+    private Component name(String id) {
+        Connection c = all.find(id);
+        return c == null ? text("settings.active") : Component.literal(c.title());
+    }
+
+    /** The next connection in the list, with "none" at the end. */
+    private String next(String id, boolean local) {
+        List<String> ids = new ArrayList<>(all.all().stream().filter(c -> !local || c.local()).map(c -> c.id).toList());
+        ids.add("");
+        return ids.get((ids.indexOf(id) + 1) % ids.size());
+    }
+
+    private interface Change { void run() throws IOException, AiException; }
+
+    private int row(int x, int y, int width, String key, Component value, Change change) {
+        rows.add(new Row(key, y));
+        int bw = width / 2 - 10;
+        addRenderableWidget(new Style.Button(x + width - bw, y, bw, 16, Style.QUIET, () -> value, () -> {
+            try { change.run(); message = Component.empty(); } catch (IOException | AiException e) { message = Component.literal(String.valueOf(e.getMessage())); }
+            refresh();
+        }));
+        return y + 20;
+    }
+
+    @Override
+    protected void paint(GuiGraphics g, int mx, int my) {
+        for (Row r : rows) {
+            g.drawString(font, fit(text(r.key).getString(), w / 2), left + 10, r.y + 4, Style.TEXT, false);
+            if (mx >= left + 10 && mx < left + w / 2 && my >= r.y && my < r.y + 18) setTooltipForNextRenderPass(font.split(text(r.key + ".info"), 220));
+        }
+    }
+}

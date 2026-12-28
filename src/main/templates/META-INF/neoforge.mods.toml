@@ -48,9 +48,17 @@ side = "BOTH"
 
 # The old names of this mod. Both together would do everything twice.
 [[dependencies.${mod_id}]]
+modId="vibecreator"
+type="incompatible"
+reason="VibeCraft replaces VibeCreator. Delete the vibecreator file from your mods folder."
+versionRange="[0,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.${mod_id}]]
 modId="vibebuilding"
 type="incompatible"
-reason="VibeCreator replaces VibeBuilding. Delete the vibebuilding file from your mods folder."
+reason="VibeCraft replaces VibeBuilding. Delete the vibebuilding file from your mods folder."
 versionRange="[0,)"
 ordering="NONE"
 side="BOTH"
@@ -58,7 +66,7 @@ side="BOTH"
 [[dependencies.${mod_id}]]
 modId="createpilot"
 type="incompatible"
-reason="VibeCreator replaces CreatePilot. Delete the createpilot file from your mods folder."
+reason="VibeCraft replaces CreatePilot. Delete the createpilot file from your mods folder."
 versionRange="[0,)"
 ordering="NONE"
 side="BOTH"

@@ -1,0 +1,25 @@
+{
+  "type": "vibecraft:forging",
+  "ingredients": [
+    {
+      "item": "vibecraft:vibe_energy_core",
+      "count": 1
+    },
+    {
+      "item": "vibecraft:vibe_crystal",
+      "count": 2
+    },
+    {
+      "item": "vibecraft:vibe_essence",
+      "count": 4
+    },
+    {
+      "item": "minecraft:breeze_rod",
+      "count": 2
+    }
+  ],
+  "result": {
+    "id": "vibecraft:vibe_staff",
+    "count": 1
+  }
+}

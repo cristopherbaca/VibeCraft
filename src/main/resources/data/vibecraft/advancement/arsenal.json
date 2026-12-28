@@ -1,0 +1,67 @@
+{
+  "parent": "vibecraft:forge",
+  "display": {
+    "icon": {
+      "id": "vibecraft:vibe_pickaxe"
+    },
+    "title": {
+      "translate": "advancement.vibecraft.arsenal"
+    },
+    "description": {
+      "translate": "advancement.vibecraft.arsenal.desc"
+    },
+    "frame": "goal"
+  },
+  "criteria": {
+    "has_vibe_pickaxe": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "vibecraft:vibe_pickaxe"
+          }
+        ]
+      }
+    },
+    "has_vibe_axe": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "vibecraft:vibe_axe"
+          }
+        ]
+      }
+    },
+    "has_vibe_shovel": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "vibecraft:vibe_shovel"
+          }
+        ]
+      }
+    },
+    "has_vibe_hoe": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "vibecraft:vibe_hoe"
+          }
+        ]
+      }
+    },
+    "has_vibe_shears": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "vibecraft:vibe_shears"
+          }
+        ]
+      }
+    }
+  }
+}

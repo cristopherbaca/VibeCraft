@@ -1,0 +1,21 @@
+{
+  "type": "vibecraft:forging",
+  "ingredients": [
+    {
+      "item": "minecraft:compass",
+      "count": 1
+    },
+    {
+      "item": "vibecraft:vibe_crystal",
+      "count": 1
+    },
+    {
+      "item": "vibecraft:vibe_essence",
+      "count": 2
+    }
+  ],
+  "result": {
+    "id": "vibecraft:vibe_compass",
+    "count": 1
+  }
+}

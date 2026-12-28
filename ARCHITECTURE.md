@@ -1,7 +1,7 @@
 # Architecture
 
 ```
-/claude "…"  →  ClaudeCommand → PilotService → AiBackend ──(API, or Claude Code + McpServer)
+/vibe "…"  →  ClaudeCommand → PilotService → AiBackend ──(API, or Claude Code + McpServer)
                                      │              ↕ tool calls
                                      └── ToolRunner → ToolRegistry → tools → TickQueue → world
 ```
@@ -29,3 +29,13 @@
 ## Adding an addon
 
 Most need nothing: blocks, recipes, stress and settings are read from the game. For special behaviour, implement `ModIntegration` (tools, extra block facts, undo clean-up) and register it in `Integrations`, or from another mod with `Integrations.register(name, mods, factory)`. Refer to the addon's classes only inside that class, so the game still starts without it. A guide in [SKILLS.md](SKILLS.md) is often enough.
+
+## AI providers
+
+`ai/AiProvider` lists models, tests a connection and opens a `ModelSession`. A session only translates: our messages and tools to one service's format and back. `SessionBackend` runs the loop for all of them, `ModelRouter` picks the connection, and `Connections` holds what is saved. A model without tool calls gets a `TextToolSession`. A new provider is one class and one line in `Providers`.
+
+## Equipment
+
+`Abilities` stores the switches of an item in one data component; the only packet that changes them is checked on the server. `GearPolicy` is what the server allows. `Elimination` ends a creature through its normal death. `AreaWork` breaks many blocks as the player, over several ticks. `ToolJobs` sends terrain and building work through the same `Builder` as the AI, so it can be undone. `Backpack` keeps contents in the world's data, not in the item. `VibeForge` has its own recipe type, `vibecraft:forging`.
+
+`mcp/ExternalMcp` gives outside clients the same tool registry as the AI in the game.

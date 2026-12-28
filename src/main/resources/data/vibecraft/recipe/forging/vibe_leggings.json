@@ -1,0 +1,17 @@
+{
+  "type": "vibecraft:forging",
+  "ingredients": [
+    {
+      "item": "vibecraft:vibe_ingot",
+      "count": 5
+    },
+    {
+      "item": "vibecraft:vibe_alloy",
+      "count": 3
+    }
+  ],
+  "result": {
+    "id": "vibecraft:vibe_leggings",
+    "count": 1
+  }
+}

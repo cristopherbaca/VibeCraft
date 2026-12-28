@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "EFE",
+    "FCF",
+    "EFE"
+  ],
+  "key": {
+    "E": {
+      "item": "vibecraft:vibe_energy_cell"
+    },
+    "F": {
+      "item": "vibecraft:vibe_essence"
+    },
+    "C": {
+      "item": "vibecraft:vibe_core"
+    }
+  },
+  "result": {
+    "id": "vibecraft:vibe_energy_core",
+    "count": 1
+  }
+}

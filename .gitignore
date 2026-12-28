@@ -6,3 +6,4 @@ out/
 .idea/caches/
 .DS_Store
 *.log
+logs/

@@ -2,7 +2,7 @@
 
 Built for Minecraft 1.21.1, NeoForge 21.1.268, Java 21. Every mod below is optional.
 
-| Mod | Minecraft | Loader | Version | Requires | Status with VibeCreator | Source | Checked |
+| Mod | Minecraft | Loader | Version | Requires | Status with VibeCraft | Source | Checked |
 |---|---|---|---|---|---|---|---|
 | create | 1.21.1 | NeoForge | 6.0.10+mc1.21.1 | none | Tested: machine test, stress, settings, recipes | [Modrinth](https://modrinth.com/mod/create) | 2026-12-27 |
 | create-aeronautics | 1.21.1 | NeoForge | 1.3.3+mc1.21.1 | create, sable | Tested: assembly, sails, propeller thrust. Stable flight, helicopters, airships and cars not tested | [Modrinth](https://modrinth.com/mod/create-aeronautics) | 2026-12-27 |
@@ -24,9 +24,15 @@ Everything except Central Kitchen was started together, as a server and as a cli
 
 ## Tested in a running game
 
-Platform of 25 blocks and undo; rejecting bad blocks, positions and tools; cancel part-way and undo; mechanical press turning iron into a sheet; vehicle assembled, pushed by its propeller, removed by undo; schematic save and place; reading all 3,702 blocks of the installed mods; the /claude commands; the armor set; Superman flight in the real client at 80 blocks a second through two walls and a dive through solid stone, smashing a chest, craters and launched creatures; running, refusing and undoing game commands; items and settings from VibeBuilding; 87,846 blocks built and undone 300 blocks beyond the loaded area; the sword, its shockwave and where its teleport lands; the pickaxe; marking an area with the tablet; every recipe; a Create belt made in two clicks; refusing huge boxes and unloaded areas; and five real AI requests through Claude Code: the platform, a small cabin, a watchtower, a furnished cottage asked for in the Claude window, and (in 2.0) golden apples, two named horses and a sunset. Another request, a 120 by 120 castle, was stopped by the test's 7 minute limit while it was still building.
+Platform of 25 blocks and undo; rejecting bad blocks, positions and tools; cancel part-way and undo; mechanical press turning iron into a sheet; vehicle assembled, pushed by its propeller, removed by undo; schematic save and place; reading all 3,702 blocks of the installed mods; the /vibe commands; the armor set; Superman flight in the real client at 80 blocks a second through two walls and a dive through solid stone, smashing a chest, craters and launched creatures; running, refusing and undoing game commands; items and settings from VibeBuilding; 87,846 blocks built and undone 300 blocks beyond the loaded area; the sword, its shockwave and where its teleport lands; the pickaxe; marking an area with the tablet; every recipe; a Create belt made in two clicks; refusing huge boxes and unloaded areas; and five real AI requests through Claude Code: the platform, a small cabin, a watchtower, a furnished cottage asked for in the Claude window, and (in 2.0) golden apples, two named horses and a sunset. Another request, a 120 by 120 castle, was stopped by the test's 7 minute limit while it was still building.
+
+**Version 3.0.** 37 game tests pass without other mods and with the Create and Aeronautics set. They cover the sword against totems, absorption and resistance, player protection, veins, trees, farming, terrain with undo, bolts, shield, gauntlet, wand, backpack, forge, compass, ability checks, Vibe Mode, the AI chat with fallback, and an outside MCP client. A world saved with 2.0.0 opens with its armor, sword, blocks and chest contents. The provider adapters are tested against simulated services.
 
 ## Not tested yet
+
+- **Real AI services with 3.0.** Claude Code was tried live. No live request was made to the Claude API, OpenAI, Gemini, Ollama or LM Studio.
+- **Storing keys on Windows and Linux.** Only the macOS Keychain was tried.
+- **The equipment with several real players,** and with creatures of other mods that refuse to die.
 
 - How the flight looks to other players, and smashing on a server with land protection mods
 - Long AI requests that mix many commands, such as mini games

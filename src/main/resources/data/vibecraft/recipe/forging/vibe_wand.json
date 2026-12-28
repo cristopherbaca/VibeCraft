@@ -1,0 +1,25 @@
+{
+  "type": "vibecraft:forging",
+  "ingredients": [
+    {
+      "item": "vibecraft:vibe_ingot",
+      "count": 1
+    },
+    {
+      "item": "vibecraft:vibe_crystal",
+      "count": 2
+    },
+    {
+      "item": "vibecraft:vibe_essence",
+      "count": 2
+    },
+    {
+      "item": "minecraft:breeze_rod",
+      "count": 1
+    }
+  ],
+  "result": {
+    "id": "vibecraft:vibe_wand",
+    "count": 1
+  }
+}
