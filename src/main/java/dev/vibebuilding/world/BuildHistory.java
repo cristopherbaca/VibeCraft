@@ -46,6 +46,12 @@ public final class BuildHistory {
 
     public boolean contains(BlockPos pos) { return before.containsKey(pos); }
 
+    public java.util.Set<net.minecraft.world.level.ChunkPos> chunks() {
+        var out = new java.util.HashSet<net.minecraft.world.level.ChunkPos>();
+        for (BlockPos p : before.keySet()) out.add(new net.minecraft.world.level.ChunkPos(p));
+        return out;
+    }
+
     public int size() { return before.size(); }
     public boolean isEmpty() { return before.isEmpty() && entities.isEmpty() && firstSteps.isEmpty(); }
     public ServerLevel level() { return level; }

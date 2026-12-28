@@ -39,6 +39,8 @@ import java.util.function.Consumer;
 /** Owns the running task, the undo history and the tools. One instance per server. */
 public final class PilotService {
     private static final int UNDO_STEPS = 10;
+    /** Older steps are forgotten beyond this many blocks, to save memory. The latest is always kept. */
+    private static final long UNDO_BLOCKS = 1_500_000;
 
     public final PilotConfig config;
     private final TickQueue queue;
@@ -75,11 +77,10 @@ public final class PilotService {
             if (s == null) throw new ToolException("No such skill. Available: " + skills.all().stream().map(SkillRegistry.Skill::id).toList());
             return Json.object("id", s.id(), "version", s.version(), "guide", s.body());
         });
-        tools.add("submit_plan", "Records your construction plan. Required before the first block is placed.",
+        tools.add("submit_plan", "Records your construction plan and loads the whole site, even beyond the player's view. Required before the first block is placed.",
                 Schema.object().req("type", Schema.string(), "").req("description", Schema.string(), "One sentence for the player").req("from", Schema.pos(), "Site corner").req("to", Schema.pos(), "Opposite corner")
                         .req("stages", Schema.array(Schema.string(), 30), "").req("verification", Schema.array(Schema.string(), 30), "What you will check at the end"), (t, a) -> {
-                    t.checkBuild(Json.pos(a, "from"));
-                    t.checkBuild(Json.pos(a, "to"));
+                    t.loadSite(Json.pos(a, "from"), Json.pos(a, "to"));
                     t.planned = true;
                     t.siteMin = BlockPos.min(Json.pos(a, "from"), Json.pos(a, "to"));
                     t.siteMax = BlockPos.max(Json.pos(a, "from"), Json.pos(a, "to"));
@@ -177,12 +178,12 @@ public final class PilotService {
     public synchronized void finish(AgentTask task) {
         if (!task.history.isEmpty()) {
             undo.push(task.history);
-            while (undo.size() > UNDO_STEPS) undo.removeLast();
+            while (undo.size() > UNDO_STEPS || undo.size() > 1 && undo.stream().mapToLong(BuildHistory::size).sum() > UNDO_BLOCKS) undo.removeLast();
         }
         if (current == task) current = null;
         task.status.accept("");
         task.siteMin = task.cursor = null;
-        level(task, task.view);
+        level(task, () -> { task.releaseSite(); task.view.run(); });
     }
 
     private static void level(AgentTask task, Runnable r) { task.level.getServer().execute(r); }
@@ -215,7 +216,9 @@ public final class PilotService {
             throw new AiException("Undo did not work. Nothing was restored yet; you can try again. Details are in the game log.");
         }
         undoing = true;
-        queue.submit(jobs, () -> false).whenComplete((v, e) -> { undoing = false; done.run(); });
+        SiteChunks chunks = new SiteChunks();
+        chunks.hold(h.level(), h.chunks());
+        queue.submit(jobs, () -> false).whenComplete((v, e) -> { undoing = false; h.level().getServer().execute(chunks::release); done.run(); });
         return h.size();
     }
 
@@ -233,6 +236,8 @@ public final class PilotService {
                 5. End with two or three plain sentences for the player: what you built, where, how to use it, and anything that does not work.
 
                 Rules:
+                - Think big. Unless the player asks for something small or gives a size, build at an impressive, generous scale: a house 25 to 40 blocks wide with several floors, a tower 60 or more blocks tall, a castle, ship or station 100 to 200 blocks long. The site may be up to about 500 by 500 blocks.
+                - Big must not mean empty: give large walls depth, windows and trim, divide the inside into furnished rooms, and finish the surroundings. Get size from fill_region and copy_structure (repeat and mirror modules), not from thousands of single blocks.
                 - Make design decisions yourself. Aim for good proportions, varied materials and finished interiors.
                 - Build in front of the player, clear of their position and of existing structures, unless told otherwise.
                 - A machine or vehicle works only when a tool result shows it working. Placed blocks prove nothing. Say plainly when something was not verified or does not work.

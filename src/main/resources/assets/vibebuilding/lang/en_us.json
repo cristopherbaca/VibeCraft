@@ -40,8 +40,9 @@
   "gui.vibebuilding.welcome": "What should we build?",
   "gui.vibebuilding.welcome2": "Write it, or pick an idea:",
   "gui.vibebuilding.idea_cottage": "A cozy cottage with a garden",
-  "gui.vibebuilding.idea_tower": "A medieval wizard tower",
+  "gui.vibebuilding.idea_tower": "A huge medieval castle",
   "gui.vibebuilding.idea_bridge": "An elegant stone bridge",
   "gui.vibebuilding.idea_ship": "A small pirate ship",
-  "gui.vibebuilding.idea_surprise": "Surprise me!"
+  "gui.vibebuilding.idea_surprise": "Surprise me!",
+  "tooltip.vibebuilding.glide": "Jump while falling: glide like an elytra"
 }

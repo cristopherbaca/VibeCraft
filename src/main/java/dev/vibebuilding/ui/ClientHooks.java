@@ -36,7 +36,7 @@ public final class ClientHooks {
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientTickEvent.Post e) -> {
             Minecraft mc = Minecraft.getInstance();
             var p = mc.player;
-            if (p == null || mc.isPaused() || mc.options.getCameraType().isFirstPerson() || !p.getAbilities().flying || p.tickCount % 2 != 0 || !dev.vibebuilding.item.VibecodedGear.wearsFullSet(p)) return;
+            if (p == null || mc.isPaused() || mc.options.getCameraType().isFirstPerson() || !(p.getAbilities().flying || p.isFallFlying()) || p.tickCount % 2 != 0 || !dev.vibebuilding.item.VibecodedGear.wearsFullSet(p)) return;
             for (int i = 0; i < 2; i++) p.level().addParticle(dev.vibebuilding.item.VibecodedGear.trail(p), p.getRandomX(0.8), p.getY() + 0.7 + p.getRandom().nextDouble() * 0.4, p.getRandomZ(0.8), 0, -0.02, 0);
         });
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> { ClaudeChatScreen.reset(); BuildOverlay.reset(); });

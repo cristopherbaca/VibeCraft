@@ -74,7 +74,14 @@ public final class ClientDemo {
         }
         if (ticks == 120) shot(mc, "creative-tab");
         if (ticks == 125) mc.options.fov().set(70);
-        if (ticks == 145 && PROMPT.isBlank()) { mc.stop(); return; }
+        if (PROMPT.isBlank() && ticks > 140) {
+            if (ticks == 141) { mc.setScreen(null); server.execute(() -> { var p = server.getPlayerList().getPlayers().getFirst(); p.teleportTo(p.getX(), p.getY() + 60, p.getZ()); }); }
+            if (ticks == 150 && mc.player.tryToStartFallFlying()) mc.player.connection.send(new net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket(mc.player, net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket.Action.START_FALL_FLYING));
+            if (ticks == 151) mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+            if (ticks == 175) { shot(mc, "glide"); dev.vibebuilding.mod.VibeBuilding.LOGGER.info("Demo: gliding {}", mc.player.isFallFlying()); }
+            if (ticks == 185) mc.stop();
+            return;
+        }
         if (ticks == 130) {
             var chat = new ClaudeChatScreen();
             mc.setScreen(chat);

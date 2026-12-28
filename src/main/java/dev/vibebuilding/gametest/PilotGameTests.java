@@ -318,6 +318,32 @@ public final class PilotGameTests {
         h.succeed();
     }
 
+    @GameTest(template = "empty", timeoutTicks = 40000, batch = "o")
+    public static void hugeSiteIsLoadedAndBuilt(GameTestHelper h) {
+        run(h, s -> {
+            int x = s.o.getX(), z = s.o.getZ(), y = s.o.getY() + 1;
+            String far = "[" + (x + 300) + "," + y + "," + z + "]", end = "[" + (x + 420) + "," + (y + 1) + "," + (z + 120) + "]";
+            check(s.error("inspect_region", "from:" + far + ",to:" + far).contains("not loaded"), "not loaded before the plan");
+            check(s.error("submit_plan", "type:'x',description:'x',from:[" + (x - 512) + "," + y + "," + (z - 512) + "],to:[" + (x + 512) + "," + y + "," + (z + 512) + "],stages:['a'],verification:['b']").contains("smaller site"), "absurd sites are refused");
+            s.ok("submit_plan", "type:'x',description:'x',from:" + far + ",to:" + end + ",stages:['a'],verification:['b']");
+            s.ok("fill_region", "from:[" + (x + 300) + "," + y + "," + z + "],to:[" + (x + 420) + "," + (y + 5) + "," + (z + 120) + "],block:'minecraft:stone'"); // 87,846 blocks
+            check(s.ok("inspect_region", "from:" + far + ",to:" + end + ",summary_only:true").toString().contains("29282"), "all of it must be there");
+            s.undo();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "p")
+    public static void fullSetGlides(GameTestHelper h) {
+        var p = h.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, VibecodedGear.CHESTPLATE.toStack());
+        check(!p.tryToStartFallFlying(), "the chestplate alone must not glide");
+        p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, VibecodedGear.HELMET.toStack());
+        p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.LEGS, VibecodedGear.LEGGINGS.toStack());
+        p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.FEET, VibecodedGear.BOOTS.toStack());
+        check(p.tryToStartFallFlying() && p.isFallFlying(), "the full set must glide");
+        h.succeed();
+    }
+
     @GameTest(template = "empty", batch = "m")
     public static void shockwaveSparesFriends(GameTestHelper h) {
         var p = h.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
