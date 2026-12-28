@@ -1,0 +1,120 @@
+plugins {
+    id 'java-library'
+    id 'idea'
+    id 'net.neoforged.moddev' version '2.0.152'
+}
+
+version = mod_version
+group = mod_group
+base { archivesName = "${mod_id}-neoforge-${minecraft_version}" }
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+repositories {
+    mavenCentral()
+    exclusiveContent {
+        forRepository { maven { url = 'https://api.modrinth.com/maven' } }
+        filter { includeGroup 'maven.modrinth' }
+    }
+}
+
+// The published mod jars we integrate with. Nothing here is a mandatory runtime dependency.
+configurations {
+    integrationMods { transitive = false }
+}
+
+dependencies {
+    integrationMods "maven.modrinth:create:${create_version}"
+    integrationMods "maven.modrinth:sable:${sable_version}"
+    integrationMods "maven.modrinth:create-aeronautics:${aeronautics_version}"
+
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// Aeronautics, Simulated, Offroad, Ponder, Flywheel... ship nested inside those jars.
+// Unpack them so we compile against exactly what players install.
+def extractNestedMods = tasks.register('extractNestedMods', Sync) {
+    from { configurations.integrationMods.collect { zipTree(it) } }
+    include 'META-INF/jarjar/*.jar'
+    eachFile { path = name }
+    includeEmptyDirs = false
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    into layout.buildDirectory.dir('nested-mods')
+}
+
+dependencies {
+    compileOnly files(configurations.integrationMods)
+    compileOnly fileTree(layout.buildDirectory.dir('nested-mods')) { builtBy extractNestedMods }
+}
+
+// ./gradlew runClient -Pmods=none|create|aeronautics|all   (default: aeronautics)
+def modSet = providers.gradleProperty('mods').getOrElse('aeronautics')
+dependencies {
+    if (modSet != 'none') runtimeOnly "maven.modrinth:create:${create_version}"
+    if (modSet in ['aeronautics', 'all']) {
+        runtimeOnly "maven.modrinth:sable:${sable_version}"
+        runtimeOnly "maven.modrinth:create-aeronautics:${aeronautics_version}"
+    }
+    if (modSet == 'all') {
+        [
+            'maven.modrinth:create-steam-n-rails:1.8.2+neoforge-mc1.21.1',
+            'maven.modrinth:createaddition:neoforge-1.21.1-1.7.2',
+            'maven.modrinth:create-new-age:1.2.0+mc1.21.1',
+            'maven.modrinth:create-big-cannons:5.11.7',
+            'maven.modrinth:copycats:3.0.11+mc.1.21.1-neoforge',
+            'maven.modrinth:create-enchantment-industry:2.4.2',
+            'maven.modrinth:create-central-kitchen:2.6.2b',
+            'maven.modrinth:slice-and-dice:4.3.4',
+            'maven.modrinth:create-deco:2.2.0',
+            'maven.modrinth:rpl:2.1.2',
+            'maven.modrinth:create-dragons-plus:1.11.9',
+            'maven.modrinth:kotlin-for-forge:5.14.0'
+        ].findAll { !it.contains(":${project.findProperty('without') ?: '-'}:") }.each { runtimeOnly it } // -Pwithout=<slug> leaves one out
+    }
+}
+
+neoForge {
+    version = neo_version
+    parchment {
+        mappingsVersion = parchment_version
+        minecraftVersion = minecraft_version
+    }
+    runs {
+        client { client() }
+        server {
+            server()
+            programArgument '--nogui'
+        }
+        gameTestServer {
+            type = 'gameTestServer'
+            if (project.hasProperty('live')) systemProperty 'createpilot.live', 'true'
+            systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
+            gameDirectory = project.file("run/gametest-${modSet}")
+        }
+        configureEach { jvmArgument '-Xmx3g' }
+    }
+    mods {
+        "${mod_id}" { sourceSet sourceSets.main }
+    }
+}
+
+def generateModMetadata = tasks.register('generateModMetadata', ProcessResources) {
+    def props = [mod_id: mod_id, mod_name: mod_name, mod_version: mod_version, minecraft_version: minecraft_version]
+    inputs.properties props
+    expand props
+    from 'src/main/templates'
+    into 'build/generated/sources/modMetadata'
+}
+sourceSets.main.resources.srcDir generateModMetadata
+neoForge.addModdingDependenciesTo sourceSets.test
+neoForge.ideSyncTask generateModMetadata
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+tasks.named('test') {
+    useJUnitPlatform()
+    systemProperty 'java.net.preferIPv6Addresses', 'system' // as Minecraft sets it
+}
+
+idea { module { downloadSources = true; downloadJavadoc = true } }
