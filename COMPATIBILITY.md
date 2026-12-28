@@ -24,14 +24,27 @@ Everything except Central Kitchen was started together, as a server and as a cli
 
 ## Tested in a running game
 
-Platform of 25 blocks and undo; rejecting bad blocks, positions and tools; cancel part-way and undo; mechanical press turning iron into a sheet; vehicle assembled, pushed by its propeller, removed by undo; schematic save and place; reading all 3,702 blocks of the installed mods; the /claude commands; and one real AI request (the platform) through Claude Code.
+Platform of 25 blocks and undo; rejecting bad blocks, positions and tools; cancel part-way and undo; mechanical press turning iron into a sheet; vehicle assembled, pushed by its propeller, removed by undo; schematic save and place; reading all 3,702 blocks of the installed mods; the /claude commands; the armor set and sword; and two real AI requests through Claude Code: the platform, and a furnished cottage asked for in the Claude window.
 
 ## Not tested yet
 
 - A real request with an Anthropic API key (only tested against a simulated server)
-- The setup screen and typing long prompts in chat, by hand
-- AI-designed factories, houses, terrain flattening, trains, aircraft that fly stably, helicopters, airships and cars
+- Typing long prompts in normal chat, by hand
+- AI-designed factories, terrain flattening, trains, aircraft that fly stably, helicopters, airships and cars
 - Multiplayer servers, and the JAR inside a CurseForge profile
+
+## Known problems (found in review, not fixed yet)
+
+Use a test world or a backup until these are fixed.
+
+- The AI may click with almost any item, including lava and fire. Undo cannot fully reverse that.
+- Vehicle assembly does not apply the block limits or ask before moving many blocks.
+- The large-removal question can be missed: it looks at one step at a time and ignores blocks replaced by other blocks.
+- Extreme coordinates can get past the size check and use up all memory.
+- Chunks that are not loaded are not refused, which can freeze the game for seconds.
+- Belts cannot be placed, because the connector forgets the first shaft between clicks.
+- If an undo fails with an error, building and undo stay blocked until the world is reopened.
+- With an API key: a cut-off tool call, a stalled connection or an overload during a reply can stop or hang a build.
 
 ## Known limits
 

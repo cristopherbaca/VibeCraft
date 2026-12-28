@@ -5,6 +5,7 @@ import com.google.gson.JsonParser;
 import dev.createpilot.agent.AgentTask;
 import dev.createpilot.agent.PilotService;
 import dev.createpilot.ai.ToolRunner;
+import dev.createpilot.item.VibecodedGear;
 import dev.createpilot.mod.CreatePilot;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -179,6 +180,33 @@ public final class PilotGameTests {
         replies.clear();
         server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSource(out).withPermission(0), "claude status");
         check(replies.stream().noneMatch(r -> r.contains("Provider")), "players without permission must be refused");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "i")
+    public static void vibecodedSetIsOverpowered(GameTestHelper h) {
+        var p = h.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        var hit = h.getLevel().damageSources().generic();
+        var slots = net.minecraft.world.entity.EquipmentSlot.values();
+        var set = java.util.Map.of("HEAD", VibecodedGear.HELMET.toStack(), "CHEST", VibecodedGear.CHESTPLATE.toStack(), "LEGS", VibecodedGear.LEGGINGS.toStack(), "FEET", VibecodedGear.BOOTS.toStack());
+        for (var slot : slots) if (set.containsKey(slot.name())) p.setItemSlot(slot, set.get(slot.name()));
+        VibecodedGear.tick(p);
+        check(p.mayFly() && p.getMaxHealth() == 100, "flight and 100 health");
+        check(!p.hurt(hit, 1000) && p.isAlive(), "nothing may hurt the wearer");
+        p.kill();
+        p.hurt(h.getLevel().damageSources().fellOutOfWorld(), Float.MAX_VALUE);
+        p.die(hit);
+        VibecodedGear.smite(h.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL), p);
+        check(p.isAlive() && p.getHealth() > 0, "not even /kill, the void or the sword");
+        p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, net.minecraft.world.item.ItemStack.EMPTY);
+        VibecodedGear.tick(p);
+        check(!p.mayFly() && p.getMaxHealth() == 20, "the bonus must end with the set");
+        for (var type : java.util.List.of(net.minecraft.world.entity.EntityType.WARDEN, net.minecraft.world.entity.EntityType.WITHER, net.minecraft.world.entity.EntityType.IRON_GOLEM)) {
+            var mob = h.spawn(type, 5, 2, 5);
+            if (mob instanceof net.minecraft.world.entity.boss.wither.WitherBoss w) w.setInvulnerableTicks(200); // still charging up: immune to normal hits
+            check(VibecodedGear.SWORD.get().onLeftClickEntity(VibecodedGear.SWORD.toStack(), p, mob) && mob.isDeadOrDying(), "one hit must kill " + type);
+            mob.discard();
+        }
         h.succeed();
     }
 

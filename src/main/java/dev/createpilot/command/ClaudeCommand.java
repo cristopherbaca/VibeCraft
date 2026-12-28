@@ -7,6 +7,7 @@ import dev.createpilot.agent.PilotService;
 import dev.createpilot.ai.AiException;
 import dev.createpilot.discovery.DiscoveryTools;
 import dev.createpilot.mod.CreatePilot;
+import dev.createpilot.ui.ChatPayload;
 import dev.createpilot.ui.SetupPayload;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
@@ -26,7 +27,8 @@ public final class ClaudeCommand {
 
     public static void register(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("claude").requires(ClaudeCommand::allowed)
-                .executes(c -> run(c, ClaudeCommand::help))
+                .executes(c -> run(c, ClaudeCommand::chat))
+                .then(Commands.literal("chat").executes(c -> run(c, ClaudeCommand::chat)))
                 .then(Commands.literal("help").executes(c -> run(c, ClaudeCommand::help)))
                 .then(Commands.literal("setup").executes(c -> run(c, ClaudeCommand::setup)))
                 .then(Commands.literal("status").executes(c -> run(c, ClaudeCommand::status)))
@@ -62,7 +64,9 @@ public final class ClaudeCommand {
             if (open != null && open.isWaiting() && !readOnly) { open.answer(text); return; }
             Direction facing = src.getEntity() == null ? Direction.SOUTH : src.getEntity().getDirection();
             var server = src.getServer();
-            s.start(s.newTask(src.getLevel(), BlockPos.containing(src.getPosition()), facing, readOnly, m -> server.execute(() -> say(src, m))), text);
+            AgentTask task = s.newTask(src.getLevel(), BlockPos.containing(src.getPosition()), facing, readOnly, m -> server.execute(() -> say(src, m)));
+            task.status = m -> server.execute(() -> window(src, ChatPayload.STATUS, m));
+            s.start(task, text);
         });
     }
 
@@ -73,21 +77,32 @@ public final class ClaudeCommand {
             a.run(s, c.getSource());
             return 1;
         } catch (PromptParser.PromptException | AiException e) {
-            c.getSource().sendFailure(Component.literal("[Claude] " + e.getMessage()));
+            say(c.getSource(), e.getMessage());
         } catch (Exception e) {
             CreatePilot.LOGGER.error("Command failed", e);
-            c.getSource().sendFailure(Component.literal("[Claude] That did not work. Details are in the game log."));
+            say(c.getSource(), "That did not work. Details are in the game log.");
         }
         return 0;
     }
 
+    /** Sends to the player's Claude window. @return false when there is none, e.g. for the console */
+    private static boolean window(CommandSourceStack src, int kind, String text) {
+        if (!(src.getEntity() instanceof ServerPlayer p) || !p.connection.hasChannel(ChatPayload.TYPE)) return false;
+        PacketDistributor.sendToPlayer(p, new ChatPayload(kind, text.length() > 8000 ? text.substring(0, 8000) + "..." : text));
+        return true;
+    }
+
+    private static void chat(PilotService s, CommandSourceStack src) { if (!window(src, ChatPayload.OPEN, "")) help(s, src); }
+
     private static void say(CommandSourceStack src, String m) {
+        if (window(src, ChatPayload.MESSAGE, m)) return;
         src.sendSystemMessage(Component.literal("[Claude] ").withStyle(ChatFormatting.GOLD).append(Component.literal(m).withStyle(ChatFormatting.WHITE)));
     }
 
     private static void help(PilotService s, CommandSourceStack src) {
         say(src, """
                 Commands:
+                /claude  - open the chat window (or press K)
                 /claude "what to build"  - build it in front of you
                 /claude inspect "question"  - look without changing anything
                 /claude setup | status | palette

@@ -45,6 +45,8 @@ public final class PilotService {
     private final ToolRegistry tools = new ToolRegistry();
     private final SkillRegistry skills;
     private final ArrayDeque<BuildHistory> undo = new ArrayDeque<>();
+    private final ArrayDeque<String> conversation = new ArrayDeque<>();
+    private int ticks;
     private volatile AgentTask current;
     private volatile boolean undoing;
 
@@ -97,10 +99,14 @@ public final class PilotService {
 
             @Override public synchronized Result run(String name, JsonObject input) {
                 try {
+                    long t0 = System.nanoTime();
+                    task.activity = name.replace('_', ' ');
                     if (task.isCancelled()) return new Result("The player cancelled this request. Stop now.", true);
                     Tool tool = tools.require(name, input);
                     if (!task.planned && CHANGES_WORLD.contains(name)) throw new ToolException("Call submit_plan first.");
-                    return new Result(tool.handler().call(task, input).toString(), false);
+                    String out = tool.handler().call(task, input).toString();
+                    CreatePilot.LOGGER.info("{} took {} ms", name, (System.nanoTime() - t0) / 1_000_000);
+                    return new Result(out, false);
                 } catch (ToolException e) {
                     return new Result(e.getMessage(), true);
                 } catch (InterruptedException e) {
@@ -108,6 +114,8 @@ public final class PilotService {
                 } catch (Exception | LinkageError e) {
                     CreatePilot.LOGGER.error("Tool {} failed", name, e);
                     return new Result("Internal error in " + name + ": " + e.getClass().getSimpleName() + ". Try another way.", true);
+                } finally {
+                    task.activity = "thinking";
                 }
             }
         };
@@ -132,9 +140,9 @@ public final class PilotService {
         current = task;
         Thread.ofPlatform().daemon().name("CreatePilot agent").start(() -> {
             try {
-                task.say(task.readOnly ? "Looking..." : "Understanding your request...");
-                String answer = backend.run(new AiBackend.Request(systemPrompt(task), prompt, config.model, config.effort, config.maxTurns), runner(task), task::isCancelled);
+                String answer = backend.run(new AiBackend.Request(systemPrompt(task), withHistory(prompt), config.model, config.effort, config.maxTurns), runner(task), task::isCancelled);
                 task.say(answer.isBlank() ? "Finished." : answer);
+                remember(prompt, answer);
             } catch (InterruptedException e) {
                 task.say("Cancelled. /claude undo removes what was already built.");
             } catch (AiException e) {
@@ -155,6 +163,19 @@ public final class PilotService {
             while (undo.size() > UNDO_STEPS) undo.removeLast();
         }
         if (current == task) current = null;
+        task.status.accept("");
+    }
+
+    private synchronized void remember(String prompt, String answer) {
+        conversation.add("Player: " + clip(prompt) + "\nYou: " + clip(answer));
+        if (conversation.size() > 8) conversation.removeFirst();
+    }
+
+    private static String clip(String s) { return s.length() > 1500 ? s.substring(0, 1500) + "..." : s; }
+
+    /** Requests are separate AI runs, so follow-ups such as "make it taller" need the earlier exchanges. */
+    private synchronized String withHistory(String prompt) {
+        return conversation.isEmpty() ? prompt : "Earlier in this conversation:\n" + String.join("\n", conversation) + "\n\nThe player now says:\n" + prompt;
     }
 
     /** Server thread only. @return blocks being restored, or -1 when there is nothing to undo */
@@ -173,7 +194,9 @@ public final class PilotService {
         StringBuilder sb = new StringBuilder("""
                 You are CreatePilot, a construction engineer inside a Minecraft Java 1.21.1 world. You build with tools, directly in the player's world, in creative style: blocks are free.
 
-                How to work:
+                If the player only chats or asks something, just answer in a sentence or two; look at the world only if needed. Otherwise build.
+
+                How to build:
                 1. Call get_player_context, then load the skills that fit, then look at the site and the installed mods.
                 2. Look blocks up with search_blocks and get_block_details before using them. Only use ids and properties the tools return.
                 3. Call submit_plan, then build in stages with report_progress at each stage. Use fill_region and copy_structure for bulk and symmetry, and place_blocks_batch for detail.
@@ -196,7 +219,13 @@ public final class PilotService {
     public AgentTask current() { return current; }
     public int undoSteps() { return undo.size(); }
     public SkillRegistry skills() { return skills; }
-    public void tick() { queue.tick(); }
+    public void tick() {
+        queue.tick();
+        AgentTask t = current;
+        if (t == null || ++ticks % 10 != 0) return;
+        long s = (System.nanoTime() - t.startedNanos) / 1_000_000_000;
+        t.status.accept(Character.toUpperCase(t.activity.charAt(0)) + t.activity.substring(1) + " (" + s + "s, " + t.placed + " blocks)");
+    }
 
     public void shutdown() {
         AgentTask t = current;

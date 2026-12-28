@@ -2,7 +2,7 @@
 
 **What the AI can do.** Only call the tools in `ToolRegistry`: read the world near you, look up blocks, recipes and mods, place and remove blocks, click blocks, and read or write schematics by name. There is no tool for shell commands, files, Java code or server commands.
 
-**Checks on every call**, whatever the AI sends: argument types and ranges, block ids and properties against the live registry, loaded chunks, build radius, block limits. Command blocks and similar operator blocks are refused. Large removals need your `/claude confirm`.
+**Checks on every call**, whatever the AI sends: argument types and ranges, block ids and properties against the live registry, build radius, block limits. Some of these checks have known gaps, listed in [COMPATIBILITY.md](COMPATIBILITY.md). Command blocks and similar operator blocks are refused. Large removals need your `/claude confirm`.
 
 **Who may use it.** The owner of a single-player world, and operators on servers.
 

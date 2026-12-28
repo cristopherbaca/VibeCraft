@@ -1,7 +1,7 @@
 # Installation
 
 1. In CurseForge, open a **Minecraft 1.21.1 / NeoForge 21.1.268+** profile.
-2. Click **⋮ → Open Folder**, open `mods`, and copy in `build/libs/createpilot-neoforge-1.21.1-0.1.0.jar`.
+2. Click **⋮ → Open Folder**, open `mods`, and copy in `build/libs/createpilot-neoforge-1.21.1-0.4.0.jar`.
 3. For machines and vehicles, also install Create, Sable and Create Aeronautics. Tested versions are in [COMPATIBILITY.md](COMPATIBILITY.md).
 4. Start the game, open a world and run `/claude setup`.
 
@@ -15,7 +15,7 @@ Requests to `claude-opus-5-6` need Anthropic's 30-day data retention. If it decl
 
 ## Servers
 
-Put the JAR on the server, start it once, set `"provider": "api"` in `config/createpilot/config.json`, set the `ANTHROPIC_API_KEY` environment variable and restart. Only operators (level 3) may use `/claude`. On a computer without the macOS Keychain, use the environment variable too.
+Put the JAR on the server and on every player's computer (the armor set needs both). Then start it once, set `"provider": "api"` in `config/createpilot/config.json`, set the `ANTHROPIC_API_KEY` environment variable and restart. Only operators (level 3) may use `/claude`. On a computer without the macOS Keychain, use the environment variable too.
 
 ## Settings
 

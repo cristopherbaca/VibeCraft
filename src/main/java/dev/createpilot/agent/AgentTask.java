@@ -35,8 +35,12 @@ public final class AgentTask {
     private volatile boolean cancelled;
     private volatile boolean waiting;
     public volatile String stage = "Starting";
+    public volatile String activity = "thinking";
     public volatile int placed;
     public volatile boolean planned;
+    /** Receives what is happening right now; empty when finished. */
+    public volatile Consumer<String> status = s -> { };
+    public final long startedNanos = System.nanoTime();
 
     public AgentTask(ServerLevel level, BlockPos origin, Direction facing, PilotConfig config, TickQueue queue, boolean readOnly, Consumer<String> chat) {
         this.level = level;

@@ -82,7 +82,10 @@ neoForge {
         minecraftVersion = minecraft_version
     }
     runs {
-        client { client() }
+        client {
+            client()
+            if (project.hasProperty('demo')) systemProperty 'createpilot.demo', project.property('demo').toString()
+        }
         server {
             server()
             programArgument '--nogui'
