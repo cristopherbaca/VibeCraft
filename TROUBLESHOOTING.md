@@ -2,7 +2,7 @@
 
 | Problem | Fix |
 |---|---|
-| "CreatePilot is not set up yet" | `/claude setup` |
+| "VibeBuilding is not set up yet" | `/claude setup` |
 | The key is rejected | Create a new key and save it in `/claude setup`. Check that the API account has credit. |
 | "Claude Code could not use the building tools" | Update Claude Code; check that security software allows local connections to 127.0.0.1. |
 | Claude Code stops without an answer | Run `claude` in Terminal and sign in. |
@@ -12,4 +12,4 @@
 | Vehicles shake or slide oddly very far out | Sable's physics loses precision millions of blocks from the centre of the world. Build closer in. |
 | Undo did not bring back an animal or a picture | Undo restores blocks and their contents, and removes glue and vehicles the AI made. It does not restore other entities. |
 
-Details are in `logs/latest.log`; search for `createpilot`. Keys are never written there.
+Details are in `logs/latest.log`; search for `vibebuilding`. Keys are never written there.
