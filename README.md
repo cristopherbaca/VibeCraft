@@ -1,10 +1,12 @@
-# VibeCreator
+# VibeCraft
 
-An AI agent inside Minecraft. Press **K** (or type `/claude`) to open the window, and ask for anything: build a castle, find a village and take me there, give me enchanted gear, start a zombie battle, make it night. Claude remembers the last few messages, so "make it taller" works. You can also use normal chat:
+An AI agent inside Minecraft, and a set of equipment to match. Press **K** (or type `/vibe`) and ask for anything: build a castle, find a village and take me there, give me enchanted gear, start a zombie battle, make it night. It remembers the last few messages, so "make it taller" works. You can also use normal chat:
 
 ```
-/claude "Build a small andesite bridge over this river"
+/vibe "Build a small andesite bridge over this river"
 ```
+
+**Bring your own AI.** Claude, OpenAI, Gemini, Ollama, LM Studio, any OpenAI-compatible service, or Claude Code on your computer. Save several and switch at any time. The first time you open VibeCraft, the setup helps you connect one.
 
 **In the game** it acts as a game master. It can run any game command, also those of your other mods and in survival worlds without cheats: items, creatures, teleporting, time, weather, effects, game rules, scoreboards and more. It sees your inventory, your surroundings and the creatures near you.
 
@@ -12,44 +14,70 @@ An AI agent inside Minecraft. Press **K** (or type `/claude`) to open the window
 
 **It cannot** invent new kinds of blocks, items or creatures, walk or fight with your character, react within a second, or manage a server (bans, operators).
 
-For Minecraft 1.21.1 with NeoForge 21.1.268 or newer. Create and all addons are optional. VibeCreator is not made or endorsed by Anthropic.
+For Minecraft 1.21.1 with NeoForge 21.1.268 or newer. Create and all addons are optional. VibeCraft is not made or endorsed by Anthropic, OpenAI, Google or any other AI provider.
 
 | Command | What it does |
 |---|---|
-| `/claude` | Open the Claude window |
-| `/claude "text"` | Build or do something. Write quotes inside the text as `\"`. |
-| `/claude inspect "question"` | Look and answer, change nothing |
-| `/claude setup` | Choose provider and model, enter or remove the key, test |
-| `/claude status` | What is running |
-| `/claude speed instant` | Building speed: `instant`, `normal` or `cinematic` |
-| `/claude cancel` | Stop; keeps what is built so far |
-| `/claude undo` | Restore the blocks from before the last request and remove what it summoned (10 steps, until the world closes). Other effects of commands stay. |
-| `/claude confirm` | Say yes to a question, for example before a large removal or killing pets |
-| `/claude palette` | Which mods supply how many blocks |
+| `/vibe` | Open the window |
+| `/vibe "text"` | Build or do something. Write quotes inside the text as `\"`. |
+| `/vibe inspect "question"` | Look and answer, change nothing |
+| `/vibe setup` | Connect an AI |
+| `/vibe connections` | All saved AIs: switch, test, change, remove |
+| `/vibe use <id>` | Switch to another saved AI |
+| `/vibe private "text"` | Ask only an AI that runs on your computer |
+| `/vibe reconnect`, `/vibe settings` | Check the connection; choose by task, fallbacks, teamwork, outside programs |
+| `/vibe status` | What is running |
+| `/vibe speed instant` | Building speed: `instant`, `normal` or `cinematic` |
+| `/vibe cancel` | Stop; keeps what is built so far |
+| `/vibe undo` | Restore the blocks from before the last request and remove what it summoned (10 steps, until the world closes). Other effects of commands stay. |
+| `/vibe confirm` | Say yes to a question, for example before a large removal or killing pets |
+| `/vibe palette` | Which mods supply how many blocks |
+
+`/vibecraft` and the old `/claude` do the same.
 
 ## Watching it build
 
-A glowing outline marks the site, and a small drone beams the blocks into place while the bar shows progress. The speed button in the window (or `/claude speed instant | normal | cinematic`) sets how long the show takes.
+A glowing outline marks the site, and a small drone beams the blocks into place while the bar shows progress. The speed button in the window (or `/vibe speed instant | normal | cinematic`) sets how long the show takes.
 
 ## Size
 
-Claude builds big unless you ask for something small. One request can place up to 1,000,000 blocks, up to 512 blocks away from you, on a site of about 500 by 500. The site is loaded for the build even if it is beyond your view distance. Very large builds take longer and use more of your AI plan or credit. The limits are in `config/vibecreator/config.json`.
+The AI builds big unless you ask for something small. One request can place up to 1,000,000 blocks, up to 512 blocks away from you, on a site of about 500 by 500. The site is loaded for the build even if it is beyond your view distance. Very large builds take longer and use more of your AI plan or credit. The limits are in `config/vibecraft/config.json`.
 
-## Items
+## Vibe Armor
 
-All items are in the **VibeCreator** creative tab, and all can be crafted. Recipes unlock in the recipe book.
+| Piece | On its own |
+|---|---|
+| Helmet | Night vision, endless air, scan: outlines creatures and lists the nearest ores |
+| Chestplate | Much less damage, healing, no fire or explosion damage |
+| Leggings | Speed, faster digging, high jumps |
+| Boots | Flight, no fall damage, high steps, fast swimming |
 
-| Item | Recipe | What it does |
-|---|---|---|
-| Blueprint Tablet | 6 amethyst shards, glass pane, redstone, iron ingot | Click two blocks to mark where Claude builds. Click the air to open the window. Sneak and click the air to clear the mark. |
-| Vibe Core | Nether star, 4 netherite ingots, 4 diamond blocks | Makes ingots |
-| Vibe Ingot | Vibe Core surrounded by 8 crying obsidian (makes 8) | Makes the gear; also works in beacons |
-| Vibe Block | 9 Vibe Ingots | Glowing block; also works as a beacon base |
-| VibeCreator Armor | Vibe Ingots in the usual armor shapes | See below |
-| VibeCreator Sword | 2 Vibe Ingots, breeze rod | Kills in one hit. Right click: shockwave that kills monsters within 24 blocks. Sneak + right click: teleport where you look. |
-| VibeCreator Pickaxe | 3 Vibe Ingots, 2 breeze rods | Mines instantly; sneak to dig 3x3 |
+The full set powers **Vibe Mode**: the reactor turns red, and you are immune to damage, bad effects, knockback and hunger, with 100 health. **V** switches it on and off. The armor is by Cristopher Baca.
 
-The **VibeCreator Armor** is by Cristopher Baca. The full set makes you immortal, even against `/kill` and the void (take a piece off to be mortal again), removes bad effects, and gives Superman flight, 100 health, speed, night vision and water breathing. Nothing breaks. Only the full set protects against the sword.
+## Equipment
+
+| Item | What it does |
+|---|---|
+| Absolute Verdict (sword) | One hit ends any creature. Right click: shockwave, slash or beam. Sneak + right click: teleport. |
+| Infinite Excavation (pickaxe) | Instant; areas up to 7x7 or 5x5x5, whole veins, Fortune or Silk Touch |
+| Nature Breaker (axe) | Whole trees with leaves, areas |
+| Terrain Architect (shovel) | Areas; flattens, levels or clears ground up to 33x33 |
+| World Reclaimer (hoe) | Harvests, replants, tills and grows up to 9x9 |
+| Vibe Shears | Leaves in large areas, whole herds |
+| Vibe Bow, Vibe Crossbow | Energy instead of arrows: explosive, teleport, lightning, piercing, triple |
+| Absolute Defense (shield) | Blocks from all sides, throws hits back; sneak + right click: barrier for 10 seconds |
+| Reality Manipulator (staff) | Bolts, lightning, teleport, hills, basins, placing, banishing |
+| Digital Control (gauntlet) | Grab and throw, pull, push, lift, collect, use distant blocks, pulse |
+| Architect's Tool (wand) | Mark an area, then fill, replace, walls, clear, copy, turn, paste, save, ask the AI, undo |
+| World Navigator (compass) | Remembers places, finds structures, travels, returns |
+| Infinite Storage (backpack) | 432 slots kept with the world, so they survive losing the item |
+| Blueprint Tablet | Marks where the AI builds |
+
+**R** switches the mode of the item in your hand (sneak + R: its second setting), **G** opens all settings, **B** opens the backpack. All keys can be changed in Controls. `/vibe undo` also takes back what the shovel, staff and wand changed, but not what pickaxe, axe or hoe took.
+
+**Making it.** Shards come from amethyst, lapis and redstone, and from chests in dungeons and ruins. With alloy, a crystal, obsidian and an iron block you build a **Vibe Forge**. It shows every recipe and takes the materials from your inventory, and it strengthens bow, crossbow, staff and gauntlet with Energy Cells. Armor, sword, pickaxe and tablet can still be made at a crafting table as before.
+
+**On a server** `config/vibecraft/equipment.json` decides what is allowed. The sword never eliminates players unless the server turns that on *and* the attacker has the permission level.
 
 ## Flying like Superman
 
@@ -59,11 +87,11 @@ Wear the full armor set and tap space twice to hover. Then:
 - **Punch with an empty hand** while flying: blocks burst into a crater, creatures are launched.
 - **Without sprint** you fly normally and break nothing.
 
-Smashed blocks turn to dust; chests and machines drop themselves and their contents. **`/claude undo` does not bring back what you smash**, so let go of sprint near your own builds.
+Smashed blocks turn to dust; chests and machines drop themselves and their contents. **`/vibe undo` does not bring back what you smash**, so let go of sprint near your own builds.
 
 ## Notes
 
-While the AI is asking something, `/claude "text"` is your answer.
+While the AI is asking something, `/vibe "text"` is your answer.
 
 - [Install and set up](INSTALLATION.md) · [Problems](TROUBLESHOOTING.md) · [What is tested, and what is not](COMPATIBILITY.md)
 - [Security and privacy](SECURITY.md) · [Write your own building guides](SKILLS.md)

@@ -1,0 +1,16 @@
+{
+ "parent": "item/handheld",
+ "loader": "neoforge:item_layers",
+ "textures": {
+  "layer0": "vibecraft:item/vibe_shovel",
+  "layer1": "vibecraft:item/vibe_shovel_glow"
+ },
+ "neoforge_data": {
+  "layers": {
+   "1": {
+    "block_light": 15,
+    "sky_light": 15
+   }
+  }
+ }
+}

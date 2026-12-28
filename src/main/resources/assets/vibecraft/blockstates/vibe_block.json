@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "vibecraft:block/vibe_block"
+    }
+  }
+}

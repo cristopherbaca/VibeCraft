@@ -1,0 +1,38 @@
+{
+ "parent": "item/bow",
+ "loader": "neoforge:item_layers",
+ "textures": {
+  "layer0": "vibecraft:item/vibe_bow",
+  "layer1": "vibecraft:item/vibe_bow_glow"
+ },
+ "neoforge_data": {
+  "layers": {
+   "1": {
+    "block_light": 15,
+    "sky_light": 15
+   }
+  }
+ },
+ "overrides": [
+  {
+   "predicate": {
+    "pulling": 1
+   },
+   "model": "vibecraft:item/vibe_bow_pulling_0"
+  },
+  {
+   "predicate": {
+    "pulling": 1,
+    "pull": 0.55
+   },
+   "model": "vibecraft:item/vibe_bow_pulling_1"
+  },
+  {
+   "predicate": {
+    "pulling": 1,
+    "pull": 0.95
+   },
+   "model": "vibecraft:item/vibe_bow_pulling_2"
+  }
+ ]
+}

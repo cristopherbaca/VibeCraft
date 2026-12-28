@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "III",
+    " B ",
+    " B "
+  ],
+  "key": {
+    "I": {
+      "item": "vibecraft:vibe_ingot"
+    },
+    "B": {
+      "item": "minecraft:breeze_rod"
+    }
+  },
+  "result": {
+    "id": "vibecraft:vibe_pickaxe",
+    "count": 1
+  }
+}

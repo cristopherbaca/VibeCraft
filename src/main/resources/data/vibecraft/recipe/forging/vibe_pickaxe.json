@@ -1,0 +1,17 @@
+{
+  "type": "vibecraft:forging",
+  "ingredients": [
+    {
+      "item": "vibecraft:vibe_ingot",
+      "count": 3
+    },
+    {
+      "item": "vibecraft:vibe_alloy",
+      "count": 2
+    }
+  ],
+  "result": {
+    "id": "vibecraft:vibe_pickaxe",
+    "count": 1
+  }
+}

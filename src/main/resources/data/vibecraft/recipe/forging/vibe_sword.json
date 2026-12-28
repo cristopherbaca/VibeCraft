@@ -1,0 +1,21 @@
+{
+  "type": "vibecraft:forging",
+  "ingredients": [
+    {
+      "item": "vibecraft:vibe_ingot",
+      "count": 2
+    },
+    {
+      "item": "vibecraft:vibe_alloy",
+      "count": 2
+    },
+    {
+      "item": "vibecraft:vibe_essence",
+      "count": 1
+    }
+  ],
+  "result": {
+    "id": "vibecraft:vibe_sword",
+    "count": 1
+  }
+}

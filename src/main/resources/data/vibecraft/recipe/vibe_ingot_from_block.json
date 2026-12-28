@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "vibecraft:vibe_block"
+    }
+  ],
+  "result": {
+    "id": "vibecraft:vibe_ingot",
+    "count": 9
+  }
+}

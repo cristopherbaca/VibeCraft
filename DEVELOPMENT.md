@@ -19,3 +19,9 @@ Needs an internet connection for the first build; Gradle downloads Java 21 itsel
 `-Plive` uses your plan. Without it `livePlatform` counts as passed but does nothing.
 
 On a Mac with 8 GB, run one game at a time.
+
+**Textures and item models** are drawn by a script: `python3 tools/textures.py` (plain Python). The armor's shape is in `ui/VibeArmorModel.java`; the script reads it and paints it, so run it after changing a box.
+
+**Look at everything once:** `./gradlew runClient -Pdemo=gear` takes screenshots of the equipment and all screens. `-Pdemo=open:<world>` opens a saved world and logs what became of its items.
+
+The plan of the 3.0 overhaul and its state: [docs/VIBECRAFT_PLAN.md](docs/VIBECRAFT_PLAN.md).

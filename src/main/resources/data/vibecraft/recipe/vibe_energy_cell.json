@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "ARA",
+    "RCR",
+    "ARA"
+  ],
+  "key": {
+    "A": {
+      "item": "vibecraft:vibe_alloy"
+    },
+    "R": {
+      "item": "minecraft:redstone"
+    },
+    "C": {
+      "item": "vibecraft:vibe_crystal"
+    }
+  },
+  "result": {
+    "id": "vibecraft:vibe_energy_cell",
+    "count": 2
+  }
+}

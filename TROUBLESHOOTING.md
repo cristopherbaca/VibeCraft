@@ -2,16 +2,21 @@
 
 | Problem | Fix |
 |---|---|
-| "VibeCreator is not set up yet" | `/claude setup` |
-| The key is rejected | Create a new key and save it in `/claude setup`. Check that the API account has credit. |
+| "VibeCraft is not set up yet" | `/vibe setup` |
+| The key is rejected | Create a new key and save it in `/vibe setup`. Check that the API account has credit. |
 | "Claude Code could not use the building tools" | Update Claude Code; check that security software allows local connections to 127.0.0.1. |
 | Claude Code stops without an answer | Run `claude` in Terminal and sign in. |
-| Unknown command `/claude` | On a server you need operator level 3. |
-| The AI says a mod is missing | It only uses what is installed. Check `/claude palette`. |
-| A vehicle will not assemble | Ask `/claude inspect "why does this vehicle not assemble?"`. Usual causes: missing honey glue, or glue touching the ground. |
+| Unknown command `/vibe` | On a server you need operator level 3. |
+| The AI says a mod is missing | It only uses what is installed. Check `/vibe palette`. |
+| A vehicle will not assemble | Ask `/vibe inspect "why does this vehicle not assemble?"`. Usual causes: missing honey glue, or glue touching the ground. |
 | Vehicles shake or slide oddly very far out | Sable's physics loses precision millions of blocks from the centre of the world. Build closer in. |
 | Undo did not bring back an animal or a picture | Undo restores blocks and their contents, and removes glue, vehicles and creatures the AI made. It does not restore other entities, or take back commands such as `/give` or `/time`. |
 | Flying does not smash anything | Wear all four armor pieces, tap space twice, then hold sprint **and** forward. |
 | Punching does nothing special | Your hand must be empty, and you must be flying. |
 
-Details are in `logs/latest.log`; search for `vibecreator`. Keys are never written there.
+Details are in `logs/latest.log`; search for `vibecraft`. Keys are never written there.
+| "Offline" although the AI works elsewhere | Open `/vibe connections`, press *Check all*, and read the message. Local programs have to be running before you press *Reconnect*. |
+| A local model answers but builds nothing | Choose a larger model that supports tools, and give it more context in the connection's settings. |
+| An MCP client cannot connect | Turn it on in *Settings*, copy the access again, and keep the world open. Someone who may use `/vibe` has to be in the world. |
+| The sword does not kill a player | That is the default. See `eliminatePlayers` in `config/vibecraft/equipment.json`. |
+| R, V, G or B do something else | Another mod uses the same key. Change it in Controls under VibeCraft. |

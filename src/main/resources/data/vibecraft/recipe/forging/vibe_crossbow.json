@@ -1,0 +1,21 @@
+{
+  "type": "vibecraft:forging",
+  "ingredients": [
+    {
+      "item": "vibecraft:vibe_ingot",
+      "count": 2
+    },
+    {
+      "item": "vibecraft:vibe_energy_cell",
+      "count": 2
+    },
+    {
+      "item": "minecraft:crossbow",
+      "count": 1
+    }
+  ],
+  "result": {
+    "id": "vibecraft:vibe_crossbow",
+    "count": 1
+  }
+}
