@@ -2,11 +2,14 @@ modLoader = "javafml"
 loaderVersion = "[4,)"
 license = "All Rights Reserved"
 
+[[mixins]]
+config = "${mod_id}.mixins.json"
+
 [[mods]]
 modId = "${mod_id}"
 version = "${mod_version}"
 displayName = "${mod_name}"
-description = '''An AI construction engineer that builds directly in your world.'''
+description = '''An AI agent that builds, and does anything else you ask, directly in your world. With armor that flies like Superman.'''
 
 [[dependencies.${mod_id}]]
 modId = "neoforge"
@@ -43,11 +46,19 @@ versionRange = "[1.3.3,)"
 ordering = "AFTER"
 side = "BOTH"
 
-# The old name of this mod. Both together would do everything twice.
+# The old names of this mod. Both together would do everything twice.
+[[dependencies.${mod_id}]]
+modId="vibebuilding"
+type="incompatible"
+reason="VibeCreator replaces VibeBuilding. Delete the vibebuilding file from your mods folder."
+versionRange="[0,)"
+ordering="NONE"
+side="BOTH"
+
 [[dependencies.${mod_id}]]
 modId="createpilot"
 type="incompatible"
-reason="VibeBuilding replaces CreatePilot. Delete the createpilot file from your mods folder."
+reason="VibeCreator replaces CreatePilot. Delete the createpilot file from your mods folder."
 versionRange="[0,)"
 ordering="NONE"
 side="BOTH"

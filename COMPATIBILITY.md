@@ -2,7 +2,7 @@
 
 Built for Minecraft 1.21.1, NeoForge 21.1.268, Java 21. Every mod below is optional.
 
-| Mod | Minecraft | Loader | Version | Requires | Status with VibeBuilding | Source | Checked |
+| Mod | Minecraft | Loader | Version | Requires | Status with VibeCreator | Source | Checked |
 |---|---|---|---|---|---|---|---|
 | create | 1.21.1 | NeoForge | 6.0.10+mc1.21.1 | none | Tested: machine test, stress, settings, recipes | [Modrinth](https://modrinth.com/mod/create) | 2026-12-27 |
 | create-aeronautics | 1.21.1 | NeoForge | 1.3.3+mc1.21.1 | create, sable | Tested: assembly, sails, propeller thrust. Stable flight, helicopters, airships and cars not tested | [Modrinth](https://modrinth.com/mod/create-aeronautics) | 2026-12-27 |
@@ -24,10 +24,12 @@ Everything except Central Kitchen was started together, as a server and as a cli
 
 ## Tested in a running game
 
-Platform of 25 blocks and undo; rejecting bad blocks, positions and tools; cancel part-way and undo; mechanical press turning iron into a sheet; vehicle assembled, pushed by its propeller, removed by undo; schematic save and place; reading all 3,702 blocks of the installed mods; the /claude commands; the armor set and its gliding; 87,846 blocks built and undone 300 blocks beyond the loaded area; the sword, its shockwave and where its teleport lands; the pickaxe; marking an area with the tablet; every recipe; a Create belt made in two clicks; refusing fire, lava, explosives, huge boxes and unloaded areas; and four real AI requests through Claude Code: the platform, a small cabin, a watchtower, and a furnished cottage asked for in the Claude window. A fifth request, a 120 by 120 castle, was stopped by the test's 7 minute limit while it was still building.
+Platform of 25 blocks and undo; rejecting bad blocks, positions and tools; cancel part-way and undo; mechanical press turning iron into a sheet; vehicle assembled, pushed by its propeller, removed by undo; schematic save and place; reading all 3,702 blocks of the installed mods; the /claude commands; the armor set; Superman flight in the real client at 80 blocks a second through two walls and a dive through solid stone, smashing a chest, craters and launched creatures; running, refusing and undoing game commands; items and settings from VibeBuilding; 87,846 blocks built and undone 300 blocks beyond the loaded area; the sword, its shockwave and where its teleport lands; the pickaxe; marking an area with the tablet; every recipe; a Create belt made in two clicks; refusing huge boxes and unloaded areas; and five real AI requests through Claude Code: the platform, a small cabin, a watchtower, a furnished cottage asked for in the Claude window, and (in 2.0) golden apples, two named horses and a sunset. Another request, a 120 by 120 castle, was stopped by the test's 7 minute limit while it was still building.
 
 ## Not tested yet
 
+- How the flight looks to other players, and smashing on a server with land protection mods
+- Long AI requests that mix many commands, such as mini games
 - A real request with an Anthropic API key (only tested against a simulated server)
 - Typing long prompts in normal chat, by hand
 - AI-designed factories, terrain flattening, trains, aircraft that fly stably, helicopters, airships and cars
@@ -35,6 +37,8 @@ Platform of 25 blocks and undo; rejecting bad blocks, positions and tools; cance
 
 ## Known limits
 
+- Undo does not take back most commands, nor anything smashed or punched while flying.
+- The AI builds in the dimension the player was in when they asked. After it takes you to another one, make a new request to build there.
 - Undo restores blocks, but not water that has already flowed away from where the AI used a bucket.
 - Before it has a plan, the AI only sees loaded chunks. The planned site is then loaded, up to 512 blocks away. For something farther, go there first.
 - Undo remembers the last 10 requests, or fewer when they add up to more than 1.5 million blocks.
