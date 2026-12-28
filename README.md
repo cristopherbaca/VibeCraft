@@ -27,6 +27,10 @@ For Minecraft 1.21.1 with NeoForge 21.1.268 or newer. Create and all addons are 
 
 A glowing outline marks the site, and a small drone beams the blocks into place while the bar shows progress. The speed button in the window (or `/claude speed instant | normal | cinematic`) sets how long the show takes.
 
+## Size
+
+Claude builds big unless you ask for something small. One request can place up to 1,000,000 blocks, up to 512 blocks away from you, on a site of about 500 by 500. The site is loaded for the build even if it is beyond your view distance. Very large builds take longer and use more of your AI plan or credit. The limits are in `config/vibebuilding/config.json`.
+
 ## Items
 
 All items are in the **VibeBuilding** creative tab, and all can be crafted. Recipes unlock in the recipe book.
@@ -41,7 +45,7 @@ All items are in the **VibeBuilding** creative tab, and all can be crafted. Reci
 | Vibecoded Sword | 2 Vibe Ingots, breeze rod | Kills in one hit. Right click: shockwave that kills monsters within 24 blocks. Sneak + right click: teleport where you look. |
 | Vibecoded Pickaxe | 3 Vibe Ingots, 2 breeze rods | Mines instantly; sneak to dig 3x3 |
 
-The **Vibecoded Armor** is by Cristopher Baca. The full set makes you immortal, even against `/kill` and the void (take a piece off to be mortal again), removes bad effects, and gives flight, 100 health, speed, night vision and water breathing. Nothing breaks. Only the full set protects against the sword.
+The **Vibecoded Armor** is by Cristopher Baca. The full set makes you immortal, even against `/kill` and the void (take a piece off to be mortal again), removes bad effects, and gives flight, elytra gliding (jump while falling; fireworks boost you), 100 health, speed, night vision and water breathing. Nothing breaks. Only the full set protects against the sword.
 
 ## Notes
 

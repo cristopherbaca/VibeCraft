@@ -8,6 +8,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.ChunkPos;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -126,20 +127,48 @@ public final class AgentTask {
     /** Allows interaction with (not building in) an area outside the radius, e.g. an assembled vehicle's own blocks. */
     public void allowInteraction(Predicate<BlockPos> area) { extraAreas.add(area); }
 
+    /** Everything that changes blocks may do so only here; loads nothing. */
     public void checkBuild(BlockPos pos) {
+        checkReach(pos);
+        checkLoaded(pos);
+    }
+
+    private static final int MAX_SITE_CHUNKS = 1024;
+    private final SiteChunks site = new SiteChunks();
+
+    /** Loads the building site in the background, so a build can be larger than the player's view distance. */
+    public void loadSite(BlockPos a, BlockPos b) throws InterruptedException {
+        checkReach(a);
+        checkReach(b);
+        ChunkPos min = new ChunkPos(BlockPos.min(a, b)), max = new ChunkPos(BlockPos.max(a, b));
+        long count = (max.x - min.x + 1L) * (max.z - min.z + 1L);
+        if (count > MAX_SITE_CHUNKS) throw new ToolException("The site covers " + count + " chunks; the limit is " + MAX_SITE_CHUNKS + " (for example 500 by 500 blocks). Plan a smaller site.");
+        List<ChunkPos> chunks = ChunkPos.rangeClosed(min, max).toList();
+        onServer(() -> { site.hold(level, chunks); return null; });
+        long giveUp = System.nanoTime() + TimeUnit.MINUTES.toNanos(3);
+        while (!onServer(() -> chunks.stream().allMatch(c -> level.getChunkSource().getChunkNow(c.x, c.z) != null))) {
+            if (cancelled) throw new InterruptedException();
+            if (System.nanoTime() > giveUp) throw new ToolException("Loading the site took too long. Plan a smaller site or build closer to the player.");
+            Thread.sleep(200);
+        }
+    }
+
+    /** Server thread. */
+    public void releaseSite() { site.release(); }
+
+    private void checkReach(BlockPos pos) {
         if (readOnly) throw new ToolException("This is an inspection. Nothing may be changed.");
         if (Math.abs((long) pos.getX() - origin.getX()) > config.maxRadius || Math.abs((long) pos.getZ() - origin.getZ()) > config.maxRadius)
             throw new ToolException("Position " + pos.toShortString() + " is more than " + config.maxRadius + " blocks from the player at " + origin.toShortString());
         if (level.isOutsideBuildHeight(pos))
             throw new ToolException("Position " + pos.toShortString() + " is outside the build height " + level.getMinBuildHeight() + ".." + (level.getMaxBuildHeight() - 1));
         if (!level.getWorldBorder().isWithinBounds(pos)) throw new ToolException("Position " + pos.toShortString() + " is outside the world border");
-        checkLoaded(pos);
     }
 
     /** Loading or generating far chunks for the AI would freeze the game. */
     private void checkLoaded(BlockPos pos) {
         if (!level.hasChunk(pos.getX() >> 4, pos.getZ() >> 4))
-            throw new ToolException("The area around " + pos.toShortString() + " is not loaded. Work closer to the player.");
+            throw new ToolException("The area around " + pos.toShortString() + " is not loaded. Work closer to the player, or include it in the site given to submit_plan, which loads it.");
     }
 
     public void checkRead(BoundingBox b) {

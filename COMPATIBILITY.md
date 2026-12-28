@@ -24,7 +24,7 @@ Everything except Central Kitchen was started together, as a server and as a cli
 
 ## Tested in a running game
 
-Platform of 25 blocks and undo; rejecting bad blocks, positions and tools; cancel part-way and undo; mechanical press turning iron into a sheet; vehicle assembled, pushed by its propeller, removed by undo; schematic save and place; reading all 3,702 blocks of the installed mods; the /claude commands; the armor set, the sword, its shockwave and where its teleport lands; the pickaxe; marking an area with the tablet; every recipe; a Create belt made in two clicks; refusing fire, lava, explosives, huge boxes and unloaded areas; and four real AI requests through Claude Code: the platform, a small cabin, a watchtower, and a furnished cottage asked for in the Claude window.
+Platform of 25 blocks and undo; rejecting bad blocks, positions and tools; cancel part-way and undo; mechanical press turning iron into a sheet; vehicle assembled, pushed by its propeller, removed by undo; schematic save and place; reading all 3,702 blocks of the installed mods; the /claude commands; the armor set and its gliding; 87,846 blocks built and undone 300 blocks beyond the loaded area; the sword, its shockwave and where its teleport lands; the pickaxe; marking an area with the tablet; every recipe; a Create belt made in two clicks; refusing fire, lava, explosives, huge boxes and unloaded areas; and four real AI requests through Claude Code: the platform, a small cabin, a watchtower, and a furnished cottage asked for in the Claude window. A fifth request, a 120 by 120 castle, was stopped by the test's 7 minute limit while it was still building.
 
 ## Not tested yet
 
@@ -36,7 +36,8 @@ Platform of 25 blocks and undo; rejecting bad blocks, positions and tools; cance
 ## Known limits
 
 - Undo restores blocks, but not water that has already flowed away from where the AI used a bucket.
-- The AI only works in loaded chunks. For something far away, go there first.
+- Before it has a plan, the AI only sees loaded chunks. The planned site is then loaded, up to 512 blocks away. For something farther, go there first.
+- Undo remembers the last 10 requests, or fewer when they add up to more than 1.5 million blocks.
 - Create trains are assembled in the station's own screen, so the last step is yours.
 - Placing a schematic does not restore machine contents or settings.
 - Schematic Gen is not integrated: no mod or documented interface by that name was found. Create .nbt files work directly.

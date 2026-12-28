@@ -55,8 +55,8 @@ public final class WorldTools {
         tools.add("get_player_context", "The player's position when they made the request, which way they face, the dimension, and the building limits.",
                 Schema.object(), (t, a) -> context(t));
         tools.add("survey_terrain", "Ground height map around a point: highest solid Y per sampled column, plus the surface blocks. Use it to choose a site.",
-                Schema.object().req("center", Schema.pos(), "y is ignored").req("radius", Schema.integer(1, 128), ""), WorldTools::survey);
-        tools.add("inspect_region", "Reads the blocks in a box as text layers from bottom to top. Rows go north to south (z), columns west to east (x). '.' is air. Max " + MAX_READ + " blocks.",
+                Schema.object().req("center", Schema.pos(), "y is ignored").req("radius", Schema.integer(1, 256), ""), WorldTools::survey);
+        tools.add("inspect_region", "Reads the blocks in a box as text layers from bottom to top. Rows go north to south (z), columns west to east (x). '.' is air. Max " + MAX_READ + " blocks, or " + 8 * MAX_READ + " with summary_only.",
                 box().opt("summary_only", Schema.bool(), "Only count blocks"), WorldTools::inspect);
         tools.add("get_block_entity", "Saved data of the block entity at a position (inventory, settings, speed...).",
                 Schema.object().req("pos", Schema.pos(), ""), (t, a) -> {
@@ -128,7 +128,7 @@ public final class WorldTools {
 
     private static JsonElement inspect(AgentTask t, JsonObject a) throws InterruptedException {
         BoundingBox b = Json.box(a);
-        if (Json.volume(b) > MAX_READ) throw new ToolException("That box has " + Json.volume(b) + " blocks; the limit is " + MAX_READ);
+        if (Json.volume(b) > (Json.flag(a, "summary_only") ? 8L : 1L) * MAX_READ) throw new ToolException("That box has " + Json.volume(b) + " blocks; the limit is " + MAX_READ + ", or " + 8 * MAX_READ + " with summary_only");
         t.checkRead(b);
         boolean summary = Json.flag(a, "summary_only");
         return t.onServer(() -> {

@@ -135,8 +135,13 @@ public final class VibecodedGear {
     }
 
     private static DeferredItem<ArmorItem> armor(String name, ArmorItem.Type type) { return ITEMS.register(name, () -> new ArmorItem(MATERIAL, type, properties()) {
+        /** The full set glides like an elytra and never wears out. */
+        @Override public boolean canElytraFly(ItemStack stack, LivingEntity wearer) { return type == Type.CHESTPLATE && wearer instanceof Player p && wearsFullSet(p); }
+        @Override public boolean elytraFlightTick(ItemStack stack, LivingEntity wearer, int ticks) { return true; }
+
         @Override public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
             lines.add(rainbow("Full set: immortal"));
+            lines.add(hint("glide"));
             lines.add(AUTHOR);
         }
     }); }
@@ -193,7 +198,8 @@ public final class VibecodedGear {
     }
 
     /** The sparkle behind a flying player. Their own client draws its own, so it never covers a first-person view. */
-    public static net.minecraft.core.particles.SimpleParticleType trail(Player p) { return p.tickCount % 4 == 0 ? ParticleTypes.END_ROD : ParticleTypes.SOUL_FIRE_FLAME; }
+    public static net.minecraft.core.particles.ParticleOptions trail(Player p) { return p.tickCount % 4 == 0 ? ParticleTypes.END_ROD
+            : new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(Vec3.fromRGB24(net.minecraft.util.Mth.hsvToRgb(p.tickCount % 60 / 60f, 0.9f, 1)).toVector3f()), 1.3f); }
 
     /** In front of the block being looked at, or 100 blocks ahead. */
     public static Vec3 blinkTarget(Player player) {
@@ -230,7 +236,7 @@ public final class VibecodedGear {
             if (p.getHealth() > p.getMaxHealth()) p.setHealth(p.getMaxHealth());
             return;
         }
-        if (p.getAbilities().flying && p.level() instanceof ServerLevel level && p.tickCount % 2 == 0)
+        if ((p.getAbilities().flying || p.isFallFlying()) && p.level() instanceof ServerLevel level && p.tickCount % 2 == 0)
             for (var other : level.players()) if (other != p) level.sendParticles(other, trail(p), false, p.getX(), p.getY() + 0.9, p.getZ(), 2, 0.35, 0.2, 0.35, 0.01);
         if (p.tickCount % 20 != 0) return;
         p.setHealth(p.getMaxHealth());
