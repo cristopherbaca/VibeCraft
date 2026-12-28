@@ -6,7 +6,7 @@ An AI agent inside Minecraft, and a set of equipment to match. Press **K** (or t
 /vibe "Build a small andesite bridge over this river"
 ```
 
-**Bring your own AI.** Claude, OpenAI, Gemini, Ollama, LM Studio, any OpenAI-compatible service, or Claude Code on your computer. Save several and switch at any time. The first time you open VibeCraft, the setup helps you connect one.
+**Bring your own AI.** Claude, OpenAI, Gemini, Ollama, LM Studio, any OpenAI-compatible service, or Claude Code on your computer. Save several and switch at any time. If Claude Code is installed and signed in, VibeCraft uses it without any setup. Otherwise the setup helps you connect one the first time you open the window.
 
 **In the game** it acts as a game master. It can run any game command, also those of your other mods and in survival worlds without cheats: items, creatures, teleporting, time, weather, effects, game rules, scoreboards and more. It sees your inventory, your surroundings and the creatures near you.
 
@@ -52,7 +52,7 @@ The AI builds big unless you ask for something small. One request can place up t
 | Leggings | Speed, faster digging, high jumps |
 | Boots | Flight, no fall damage, high steps, fast swimming |
 
-The full set powers **Vibe Mode**: the reactor turns red, and you are immune to damage, bad effects, knockback and hunger, with 100 health. **V** switches it on and off. The armor is by Cristopher Baca.
+The suit is nearly black, with thin lights that stay dim until you use it. The full set powers **Vibe Mode**: a field runs over the suit once, its lights brighten, and you are immune to damage, bad effects, knockback and hunger, with 100 health. **V** switches it on and off. The armor is by Cristopher Baca.
 
 ## Equipment
 
@@ -65,7 +65,7 @@ The full set powers **Vibe Mode**: the reactor turns red, and you are immune to 
 | World Reclaimer (hoe) | Harvests, replants, tills and grows up to 9x9 |
 | Vibe Shears | Leaves in large areas, whole herds |
 | Vibe Bow, Vibe Crossbow | Energy instead of arrows: explosive, teleport, lightning, piercing, triple |
-| Absolute Defense (shield) | Blocks from all sides, throws hits back; sneak + right click: barrier for 10 seconds |
+| Absolute Defense (shield) | Blocks from all sides, throws hits back; sneak + right click: barrier for 10 seconds. It unfolds a field of light while it blocks |
 | Reality Manipulator (staff) | Bolts, lightning, teleport, hills, basins, placing, banishing |
 | Digital Control (gauntlet) | Grab and throw, pull, push, lift, collect, use distant blocks, pulse |
 | Architect's Tool (wand) | Mark an area, then fill, replace, walls, clear, copy, turn, paste, save, ask the AI, undo |
@@ -83,7 +83,7 @@ The full set powers **Vibe Mode**: the reactor turns red, and you are immune to 
 
 Wear the full armor set and tap space twice to hover. Then:
 
-- **Hold sprint and move forward** to fly where you look, up to 80 blocks a second. You smash through everything except bedrock and other unbreakable blocks, and throw monsters aside.
+- **Hold sprint and move forward** to fly where you look, up to 180 blocks a second. You smash through everything solid, bedrock included, and throw monsters aside. Below the bedrock is the void: the full set protects you there, so just fly back up.
 - **Punch with an empty hand** while flying: blocks burst into a crater, creatures are launched.
 - **Without sprint** you fly normally and break nothing.
 
@@ -95,4 +95,4 @@ While the AI is asking something, `/vibe "text"` is your answer.
 
 - [Install and set up](INSTALLATION.md) · [Problems](TROUBLESHOOTING.md) · [What is tested, and what is not](COMPATIBILITY.md)
 - [Security and privacy](SECURITY.md) · [Write your own building guides](SKILLS.md)
-- [Development](DEVELOPMENT.md) · [Architecture](ARCHITECTURE.md)
+- [Design system](docs/DESIGN_SYSTEM.md) · [Development](DEVELOPMENT.md) · [Architecture](ARCHITECTURE.md)

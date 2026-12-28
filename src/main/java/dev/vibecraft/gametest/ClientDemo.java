@@ -121,7 +121,7 @@ public final class ClientDemo {
         if (ticks == busySince + 70) mc.stop();
     }
 
-    private static final java.util.List<String> HELD = java.util.List.of("vibe_axe", "vibe_bow", "vibe_crossbow", "vibe_shield", "vibe_staff", "vibe_gauntlet"), SCREENS = java.util.List.of("setup", "connections", "settings", "gear", "navigator", "backpack", "forge");
+    private static final java.util.List<String> HELD = java.util.List.of("vibe_axe", "vibe_bow", "vibe_crossbow", "vibe_shield", "vibe_staff", "vibe_gauntlet"), SCREENS = java.util.List.of("setup", "connections", "settings", "gear", "navigator", "chat", "picker", "models", "backpack", "forge");
 
     /** Every kind of item in hand, the helmet's display, all screens, and the armor with Vibe Mode off. */
     private static void gear(Minecraft mc, net.minecraft.server.MinecraftServer server) {
@@ -137,6 +137,13 @@ public final class ClientDemo {
                 l.setBlockAndUpdate(p.blockPosition().offset(3, 0, 6), net.minecraft.world.level.block.Blocks.DIAMOND_ORE.defaultBlockState());
                 l.setBlockAndUpdate(p.blockPosition().offset(-2, 0, 4), dev.vibecraft.item.VibeForge.BLOCK.get().defaultBlockState());
                 l.setBlockAndUpdate(p.blockPosition().offset(-4, 0, 5), dev.vibecraft.item.VibeItems.BLOCK.get().defaultBlockState());
+                var stand = new net.minecraft.world.entity.decoration.ArmorStand(p.serverLevel(), p.getX() + 0.9, p.getY(), p.getZ() + 3);
+                stand.setYRot(180);
+                stand.setItemSlot(EquipmentSlot.HEAD, dev.vibecraft.item.VibeGear.HELMET.toStack());
+                stand.setItemSlot(EquipmentSlot.CHEST, dev.vibecraft.item.VibeGear.CHESTPLATE.toStack());
+                stand.setItemSlot(EquipmentSlot.LEGS, dev.vibecraft.item.VibeGear.LEGGINGS.toStack());
+                stand.setItemSlot(EquipmentSlot.FEET, dev.vibecraft.item.VibeGear.BOOTS.toStack());
+                p.serverLevel().addFreshEntity(stand);
                 net.minecraft.world.entity.EntityType.COW.spawn(l, p.blockPosition().offset(1, 0, 7), net.minecraft.world.entity.MobSpawnType.COMMAND);
                 p.teleportTo(l, p.getX(), p.getY(), p.getZ(), 0, 12);
                 p.getInventory().add(make.apply("vibe_backpack"));
@@ -187,7 +194,7 @@ public final class ClientDemo {
                 sp.setGameMode(GameType.SURVIVAL);
                 sp.setItemSlot(EquipmentSlot.MAINHAND, net.minecraft.world.item.ItemStack.EMPTY);
                 sp.teleportTo(sp.serverLevel(), 0.5, -40, 0.5, 0, 0);
-                for (int z : new int[]{70, 130}) server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), "fill -10 -50 " + z + " 10 -30 " + (z + 8) + " minecraft:stone_bricks");
+                for (int z : new int[]{70, 130}) server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), "fill -10 -50 " + z + " 10 -30 " + (z + 8) + (z == 70 ? " minecraft:bedrock" : " minecraft:stone_bricks"));
             });
         }
         if (ticks == 142) { p.getAbilities().flying = true; p.onUpdateAbilities(); }

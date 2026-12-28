@@ -139,7 +139,7 @@ public final class VibeGear {
     private static DeferredItem<Suit> armor(String name, ArmorItem.Type type, Ability... abilities) { return ITEMS.register(name, () -> new Suit(type, abilities)); }
 
     static Item.Properties properties() {
-        return new Item.Properties().stacksTo(1).rarity(Rarity.EPIC).fireResistant().component(DataComponents.UNBREAKABLE, new Unbreakable(false));
+        return new Item.Properties().stacksTo(1).rarity(Rarity.RARE).fireResistant().component(DataComponents.UNBREAKABLE, new Unbreakable(false));
     }
 
     static ResourceLocation id(String path) { return ResourceLocation.fromNamespaceAndPath(VibeCraft.MOD_ID, path); }

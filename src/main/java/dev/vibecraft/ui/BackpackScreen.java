@@ -19,7 +19,7 @@ final class BackpackScreen extends AbstractContainerScreen<Backpack.Menu> {
         super.init();
         for (int i = 0; i < Backpack.PAGES; i++) {
             int page = i;
-            addRenderableWidget(new Style.Button(leftPos + 174, topPos + 18 + i * 13, 16, 12, Style.BLUE, () -> Component.literal((menu.page() == page ? "›" : "") + (page + 1)), () -> minecraft.gameMode.handleInventoryButtonClick(menu.containerId, page)));
+            addRenderableWidget(new Style.Button(leftPos + 174, topPos + 18 + i * 13, 16, 12, Style.QUIET, () -> Component.literal((menu.page() == page ? "›" : "") + (page + 1)), () -> minecraft.gameMode.handleInventoryButtonClick(menu.containerId, page)));
         }
     }
 
@@ -28,10 +28,10 @@ final class BackpackScreen extends AbstractContainerScreen<Backpack.Menu> {
     /** Panel and slots in our look, for any container. */
     static void frame(GuiGraphics g, AbstractContainerScreen<?> s, int x, int y, int w, int h) {
         Style.panel(g, x, y, w, h);
-        Style.energyLine(g, x, y + 14, w);
+        Style.divider(g, x, y + 14, w);
         for (var slot : s.getMenu().slots) {
-            Style.round(g, x + slot.x - 1, y + slot.y - 1, 18, 18, Style.EDGE);
-            g.fill(x + slot.x, y + slot.y, x + slot.x + 16, y + slot.y + 16, 0xFF0A1020);
+            Style.round(g, x + slot.x - 1, y + slot.y - 1, 18, 18, Style.LINE);
+            g.fill(x + slot.x, y + slot.y, x + slot.x + 16, y + slot.y + 16, Style.SLOT);
         }
     }
 

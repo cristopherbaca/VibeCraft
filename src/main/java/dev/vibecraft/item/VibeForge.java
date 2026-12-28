@@ -60,7 +60,7 @@ public final class VibeForge {
     private static final DeferredRegister<RecipeSerializer<?>> SERIALIZERS = DeferredRegister.create(Registries.RECIPE_SERIALIZER, VibeCraft.MOD_ID);
 
     public static final DeferredBlock<Station> BLOCK = BLOCKS.register("vibe_forge", () -> new Station(BlockBehaviour.Properties.of().strength(4, 1200).sound(SoundType.NETHERITE_BLOCK).lightLevel(s -> 10).noOcclusion()));
-    public static final DeferredItem<BlockItem> ITEM = VibeGear.ITEMS.register("vibe_forge", () -> new BlockItem(BLOCK.get(), new Item.Properties().rarity(Rarity.EPIC).fireResistant()));
+    public static final DeferredItem<BlockItem> ITEM = VibeGear.ITEMS.register("vibe_forge", () -> new BlockItem(BLOCK.get(), new Item.Properties().rarity(Rarity.RARE).fireResistant()));
     public static final DeferredHolder<MenuType<?>, MenuType<Menu>> MENU = MENUS.register("vibe_forge", () -> new MenuType<>((id, inv) -> new Menu(id, inv, ContainerLevelAccess.NULL), FeatureFlags.VANILLA_SET));
     public static final DeferredHolder<RecipeType<?>, RecipeType<Forging>> TYPE = TYPES.register("forging", () -> RecipeType.simple(VibeGear.id("forging")));
     private static final DeferredHolder<RecipeSerializer<?>, RecipeSerializer<Forging>> SERIALIZER = SERIALIZERS.register("forging", Forging.Serializer::new);

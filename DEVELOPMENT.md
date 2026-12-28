@@ -24,4 +24,6 @@ On a Mac with 8 GB, run one game at a time.
 
 **Look at everything once:** `./gradlew runClient -Pdemo=gear` takes screenshots of the equipment and all screens. `-Pdemo=open:<world>` opens a saved world and logs what became of its items.
 
+**How things should look** is written down in [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md). Colors come from `ui/Style.java` and the top of `tools/textures.py`, never from a single screen or item.
+
 The plan of the 3.0 overhaul and its state: [docs/VIBECRAFT_PLAN.md](docs/VIBECRAFT_PLAN.md).

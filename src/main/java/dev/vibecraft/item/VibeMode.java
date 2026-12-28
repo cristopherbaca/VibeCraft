@@ -39,7 +39,7 @@ import java.util.function.Predicate;
 
 /** What the armor does: each piece by itself, and Vibe Mode with all four. Everything is decided on the server. */
 public final class VibeMode {
-    public static final ParticleOptions PLASMA = new DustParticleOptions(new Vector3f(1, 0.16f, 0.25f), 1.2f), ENERGY = new DustParticleOptions(new Vector3f(0.18f, 0.72f, 1), 1.1f);
+    public static final ParticleOptions PLASMA = new DustParticleOptions(new Vector3f(0.54f, 0.41f, 1), 0.6f), ENERGY = new DustParticleOptions(new Vector3f(0.2f, 0.7f, 1), 0.6f);
     private static final Map<UUID, Boolean> ACTIVE = new ConcurrentHashMap<>();
 
     private VibeMode() {}
@@ -134,22 +134,22 @@ public final class VibeMode {
     /** The moment Vibe Mode starts or ends. */
     private static void show(Player p, boolean on) {
         if (!(p.level() instanceof ServerLevel level)) return;
-        for (int i = 0; i < 72; i++) {
-            double a = Math.PI * 2 * i / 24, up = i / 24 * 0.8 + 0.2, r = on ? 1.1 : 0.7;
-            level.sendParticles(on ? i % 3 == 0 ? PLASMA : ENERGY : ParticleTypes.SMOKE, p.getX() + Math.cos(a) * r, p.getY() + up, p.getZ() + Math.sin(a) * r, 1, 0, 0.05, 0, 0);
+        // One thin ring at the feet. The armor itself does the rest, see VibeArmorLayer.
+        if (on) for (int i = 0; i < 24; i++) {
+            double a = Math.PI * 2 * i / 24;
+            level.sendParticles(i % 4 == 0 ? PLASMA : ENERGY, p.getX() + Math.cos(a) * 0.8, p.getY() + 0.1, p.getZ() + Math.sin(a) * 0.8, 1, 0, 0, 0, 0);
         }
-        if (on) level.sendParticles(ParticleTypes.ELECTRIC_SPARK, p.getX(), p.getY() + 1, p.getZ(), 60, 0.4, 0.8, 0.4, 0.6);
         level.playSound(null, p.blockPosition(), (on ? VibeSounds.MODE_ON : VibeSounds.MODE_OFF).get(), SoundSource.PLAYERS, 1, 1);
-        p.displayClientMessage(Component.translatable(on ? "message.vibecraft.mode_on" : "message.vibecraft.mode_off").withStyle(on ? ChatFormatting.RED : ChatFormatting.GRAY, ChatFormatting.BOLD), true);
+        p.displayClientMessage(Component.translatable(on ? "message.vibecraft.mode_on" : "message.vibecraft.mode_off").withStyle(on ? ChatFormatting.WHITE : ChatFormatting.GRAY), true);
     }
 
     /** Sent to the others only, so it never covers the wearer's own view; their game draws a trail in third person. */
     private static void aura(ServerLevel level, Player p) {
         if (!Abilities.on(chest(p), "aura")) return;
         boolean flying = p.getAbilities().flying;
-        if (p.tickCount % (flying ? 2 : 6) != 0) return;
-        for (ServerPlayer other : level.players()) if (other != p) level.sendParticles(other, trail(p), false, p.getX(), p.getY() + (flying ? 0.2 : 0.9), p.getZ(), 2, 0.35, flying ? 0.1 : 0.5, 0.35, 0.01);
+        if (p.tickCount % (flying ? 4 : 20) != 0) return;
+        for (ServerPlayer other : level.players()) if (other != p) level.sendParticles(other, trail(p), false, p.getX(), p.getY() + (flying ? 0.2 : 0.9), p.getZ(), 1, 0.2, flying ? 0.05 : 0.4, 0.2, 0);
     }
 
-    public static ParticleOptions trail(Player p) { return p.tickCount % 12 == 0 ? PLASMA : p.tickCount % 4 == 0 ? ParticleTypes.ELECTRIC_SPARK : ENERGY; }
+    public static ParticleOptions trail(Player p) { return p.tickCount % 16 == 0 ? PLASMA : ENERGY; }
 }

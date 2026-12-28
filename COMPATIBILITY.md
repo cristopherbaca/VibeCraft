@@ -30,7 +30,7 @@ Platform of 25 blocks and undo; rejecting bad blocks, positions and tools; cance
 
 ## Not tested yet
 
-- **Real AI services with 3.0.** No live request was made to Claude, OpenAI, Gemini, Ollama or LM Studio.
+- **Real AI services with 3.0.** Claude Code was tried live. No live request was made to the Claude API, OpenAI, Gemini, Ollama or LM Studio.
 - **Storing keys on Windows and Linux.** Only the macOS Keychain was tried.
 - **The equipment with several real players,** and with creatures of other mods that refuse to die.
 

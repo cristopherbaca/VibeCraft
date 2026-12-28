@@ -60,6 +60,9 @@ public final class VibeCraft {
                 connections = Connections.load(dir.resolve("connections.json"));
                 var old = dev.vibecraft.config.PilotConfig.load(dir.resolve("config.json"));
                 if (connections.adopt(old.provider, old.model)) LOGGER.info("Took over the AI setup of an earlier version");
+                // Nothing was ever set up: a Claude Code on this computer works without any setup. Once removed, it stays removed.
+                else if (FMLEnvironment.dist.isClient() && !java.nio.file.Files.exists(dir.resolve("connections.json")) && dev.vibecraft.ai.ClaudeCodeBackend.isInstalled()
+                        && connections.adopt("claude-code", "opus")) LOGGER.info("Connected to the Claude Code on this computer");
             } catch (IOException e) { throw new java.io.UncheckedIOException(e); }
         }
         return connections;

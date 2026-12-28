@@ -32,6 +32,12 @@ public final class ClientHooks {
         ClientGear.init(modBus);
         SupermanFlight.init();
         modBus.addListener((RegisterKeyMappingsEvent e) -> e.register(OPEN_CHAT));
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.RenderTooltipEvent.Color e) -> {
+            if (!net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(e.getItemStack().getItem()).getNamespace().equals("vibecraft")) return;
+            e.setBackground(Style.BASE & 0xF4FFFFFF);
+            e.setBorderStart(Style.LINE_STRONG);
+            e.setBorderEnd(Style.LINE);
+        });
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> {
             Minecraft mc = Minecraft.getInstance();
             while (OPEN_CHAT.consumeClick()) if (mc.screen == null && mc.player != null) mc.player.connection.sendCommand("vibe");

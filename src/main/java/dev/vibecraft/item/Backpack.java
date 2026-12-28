@@ -49,7 +49,7 @@ public final class Backpack extends Item {
     public static final DeferredHolder<MenuType<?>, MenuType<Menu>> MENU = MENUS.register("backpack", () -> new MenuType<>((id, inv) -> new Menu(id, inv, new SimpleContainer(SLOTS), null), FeatureFlags.VANILLA_SET));
     public static final DeferredItem<Backpack> BACKPACK = VibeGear.ITEMS.register("vibe_backpack", Backpack::new);
 
-    Backpack() { super(new Item.Properties().stacksTo(1).rarity(net.minecraft.world.item.Rarity.EPIC).fireResistant()); }
+    Backpack() { super(new Item.Properties().stacksTo(1).rarity(net.minecraft.world.item.Rarity.RARE).fireResistant()); }
 
     static void register(IEventBus modBus) { MENUS.register(modBus); }
 

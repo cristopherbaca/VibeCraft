@@ -9,8 +9,10 @@ import json, math, os, random, re, shutil, struct, zlib
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'main')
 ASSETS = os.path.join(ROOT, 'resources', 'assets', 'vibecraft')
 FRAMES = 8
-OUT, DARK, STEEL, LIGHT, NAVY = (5, 7, 13), (20, 25, 38), (36, 44, 64), (66, 80, 112), (16, 28, 62)
-BLUE, CYAN, VIOLET, RED, GREEN = (47, 150, 255), (110, 232, 255), (143, 107, 255), (255, 45, 70), (62, 232, 160)
+# Design tokens, explained in docs/DESIGN_SYSTEM.md
+OUT, WEAVE, SHELL, GRAPHITE, METAL, EDGE, GLASS = (6, 7, 9), (19, 21, 26), (31, 34, 41), (50, 55, 66), (78, 86, 102), (122, 132, 152), (16, 26, 48)
+BLUE, CYAN, VIOLET, RED, GREEN = (57, 139, 255), (51, 217, 255), (137, 104, 255), (217, 86, 95), (79, 181, 138)
+TRIAD = (CYAN, BLUE, VIOLET)
 
 
 def mix(a, b, t): return tuple(int(round(a[i] + (b[i] - a[i]) * t)) for i in range(3))
@@ -57,13 +59,13 @@ class Art:
         for y in range(self.n):
             for x in range(self.n): yield x, y
 
-    def poly(self, pts, color=STEEL, to=None):
+    def poly(self, pts, color=SHELL, to=None):
         """Filled shape; with 'to' it shades from top left to bottom right."""
         for x, y in self.cells():
             if inside(pts, x + .5, y + .5): self.metal[y][x] = mix(color, to, (x + y) / (2 * self.n)) if to else color
         return self
 
-    def bar(self, pts, width, color=STEEL, taper=None):
+    def bar(self, pts, width, color=SHELL, taper=None):
         lengths = [math.dist(a, b) for a, b in zip(pts, pts[1:])]
         total = sum(lengths)
         for x, y in self.cells():
@@ -75,7 +77,7 @@ class Art:
                 done += l
         return self
 
-    def disc(self, cx, cy, r, color=STEEL):
+    def disc(self, cx, cy, r, color=SHELL):
         for x, y in self.cells():
             if math.hypot(x + .5 - cx, y + .5 - cy) <= r: self.metal[y][x] = color
         return self
@@ -84,6 +86,9 @@ class Art:
         """Energy that runs along a path. Only drawn where there is metal, unless strength is above 1."""
         done = 0
         for a, b in zip(pts, pts[1:]):
+            # Straight thin lines lie on pixels, not between them.
+            if width < 2 and a[0] == b[0]: a, b = (math.floor(a[0]) + .5, a[1]), (math.floor(b[0]) + .5, b[1])
+            if width < 2 and a[1] == b[1]: a, b = (a[0], math.floor(a[1]) + .5), (b[0], math.floor(b[1]) + .5)
             l = math.dist(a, b)
             for x, y in self.cells():
                 d, t = away(x + .5, y + .5, a, b)
@@ -97,6 +102,16 @@ class Art:
             if d <= r: self.glow[x, y] = (mix((255, 255, 255), color, min(1, .35 + d / r * .8)), 0, 1)
         return self
 
+    def cut(self, pts):
+        for x, y in self.cells():
+            if inside(pts, x + .5, y + .5): self.metal[y][x] = None
+        return self
+
+    def dots(self, *at):
+        """The status triad."""
+        for (x, y), c in zip(at, TRIAD): self.glow[int(x), int(y)] = (c, 0, 1)
+        return self
+
     def finish(self):
         """Light from the top left, then a dark outline."""
         n, m = self.n, self.metal
@@ -107,8 +122,8 @@ class Art:
             if c is None: continue
             lit = (not full(x - 1, y)) + (not full(x, y - 1))
             dim = (not full(x + 1, y)) + (not full(x, y + 1))
-            c = mix(c, (150, 175, 220), .24 * lit) if lit > dim else mix(c, (0, 0, 0), .22 * dim) if dim > lit else c
-            out[y][x] = mix(c, (255, 255, 255) if (x * 7 + y * 13) % 5 == 0 else (0, 0, 0), .03) + (255,)
+            c = mix(c, EDGE, .17 * lit) if lit > dim else mix(c, (0, 0, 0), .2 * dim) if dim > lit else c
+            out[y][x] = c + (255,)
         for x, y in self.cells():
             if m[y][x] is None and (x, y) not in self.glow and any(full(x + a, y + b) for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))): out[y][x] = OUT + (255,)
         return out
@@ -117,7 +132,7 @@ class Art:
         px = blank(self.n, self.n)
         for (x, y), (c, phase, s) in self.glow.items():
             v = .5 + .5 * math.sin(2 * math.pi * (frame / FRAMES - phase))
-            px[y][x] = mix(mix(c, (0, 0, 20), .35), mix(c, (255, 255, 255), .45), v) + (int(255 * s),)
+            px[y][x] = mix(mix(c, (0, 0, 0), .22), mix(c, (255, 255, 255), .18), v) + (int(255 * s),)
         return px
 
 
@@ -143,12 +158,26 @@ def item(name, art, parent='item/generated', **extra):
                  'neoforge_data': {'layers': {'1': LIT}}, **extra})
 
 
-def grip(a, x=5, y=27, tx=21, ty=11, w=2.6):
-    """The common handle: wrapped metal with a red pommel."""
-    a.bar([(x, y), (tx, ty)], w, DARK)
-    for i in range(1, 6): a.disc(x + (tx - x) * i / 12, y + (ty - y) * i / 12, 1, STEEL if i % 2 else NAVY)
-    a.disc(x - .3, y + .3, 1.9, STEEL).orb(x - .3, y + .3, 1.1)
+def at(u, v):
+    """Tools are drawn along their axis: u from the end of the handle to the tip, v to the right of it."""
+    return 3 + (u + v) * .7071, 29 - (u - v) * .7071
+
+
+def P(*pts): return [at(u, v) for u, v in pts]
+
+
+def rect(u0, u1, v0, v1): return P((u0, v0), (u1, v0), (u1, v1), (u0, v1))
+
+
+def grip(a, end, w=1.35):
+    """The handle all tools share: woven grip, plain shaft, graphite collar with the triad."""
+    a.poly(rect(0, end, -w, w), SHELL).poly(rect(1.5, 11, -w, w), WEAVE).poly(rect(-.6, 1.5, -w - .3, w + .3), GRAPHITE)
     return a
+
+
+def collar(a, u, w=2.3):
+    a.poly(rect(u - 2, u + 2, -w, w), GRAPHITE)
+    return a.dots(at(u - 1.5, 0), at(u, 0), at(u + 1.5, 0))
 
 
 def big(scale):
@@ -159,160 +188,157 @@ def big(scale):
 
 
 def items():
+    both = (1, -1)
     # Weapons
-    a = Art()
-    a.poly([(8.5, 19), (24, 3), (30.5, 1.5), (29, 8), (13, 23.5)], LIGHT, DARK).poly([(12, 19.8), (27, 4.5), (28.5, 3.5), (27.8, 5.2), (12.6, 20.6)], NAVY)
-    a.bar([(9.5, 22.5), (4.5, 27.5)], 2.6, DARK).bar([(5, 16.5), (8, 19), (13, 24), (15.5, 27)], 3, STEEL).disc(10.5, 21.5, 2.6, STEEL).disc(3.7, 28.3, 1.9, STEEL)
-    a.line([(12.4, 19.8), (28.3, 3.9)], CYAN, 1.5).line([(5.5, 17), (8.5, 19.5)], VIOLET).line([(12.5, 23.5), (15, 26.5)], VIOLET).line([(15, 21.6), (28.4, 8)], RED, 1).orb(10.5, 21.5, 1.6).orb(3.7, 28.3, 1)
-    item('vibe_sword', a, 'item/handheld', **big(1.15))
+    a = grip(Art(), 12)
+    a.poly(rect(11, 13.6, -3.4, 3.4), GRAPHITE).poly(P((13.6, -1.9), (35.5, -1.9), (38, 1.6), (13.6, 1.9)), METAL).poly(P((13.6, .2), (36.5, .2), (38, 1.6), (13.6, 1.9)), SHELL)
+    a.line(P((14.5, -1.5), (35.3, -1.5), (37.2, .8)), CYAN, 1).dots(at(12.3, -1.6), at(12.3, 0), at(12.3, 1.6))
+    item('vibe_sword', a, 'item/handheld', **big(1.1))
 
     for i, pull in enumerate((0, .35, .7, 1)):
-        a = Art()
-        a.bar([(5, 28.5), (4, 20), (7, 12), (12, 7), (20, 4), (28.5, 5)], 3.4, STEEL).bar([(6, 15), (10, 9.5), (15, 6)], 5, DARK)
-        a.poly([(3, 26), (7.5, 25), (6.5, 30.5), (3.5, 30)], LIGHT).poly([(26, 3), (25, 7.5), (30.5, 6.5), (30, 3.5)], LIGHT)
-        a.line([(5, 27), (4.2, 20), (7, 12.2), (12.2, 7), (20, 4.2), (27, 5)], BLUE, 1.2).orb(10, 10, 1.9)
-        k = 17 + pull * 7
-        a.line([(5.5, 29), (k, k), (29, 5.5)], CYAN, 1, 2)
-        if pull: a.line([(k, k), (4 + pull * 3, 4 + pull * 3)], RED if pull == 1 else VIOLET, 1.6, 2)
+        a, s = Art(), 1 + pull * 9
+        a.line(P((37, .5), (20, s), (3, .5)), (150, 190, 225), .9, 2)
+        a.bar(P((14, -9), (4.5, -3.2), (3, .8)), 2.6, SHELL, 1.8).bar(P((26, -9), (35.5, -3.2), (37, .8)), 2.6, SHELL, 1.8).bar(P((13, -9.4), (27, -9.4)), 3.4, GRAPHITE).bar(P((17, -8.6), (23, -8.6)), 3.6, WEAVE)
+        a.line(P((11, -8.2), (6, -5)), BLUE, .9).line(P((29, -8.2), (34, -5)), BLUE, .9).dots(at(18.5, -10), at(20, -10), at(21.5, -10))
+        if i: a.line(P((20, s), (20, -12.5)), CYAN, 1.2, 2)
         item('vibe_bow' + (f'_pulling_{i - 1}' if i else ''), a, 'item/bow' if i == 0 else 'vibecraft:item/vibe_bow',
-             **({'overrides': [{'predicate': {'pulling': 1}, 'model': 'vibecraft:item/vibe_bow_pulling_0'}, {'predicate': {'pulling': 1, 'pull': .55}, 'model': 'vibecraft:item/vibe_bow_pulling_1'}, {'predicate': {'pulling': 1, 'pull': .95}, 'model': 'vibecraft:item/vibe_bow_pulling_2'}]} if i == 0 else {'overrides': []}))
-
+             **({'overrides': [{'predicate': {'pulling': 1, **({'pull': p} if p else {})}, 'model': f'vibecraft:item/vibe_bow_pulling_{k}'} for k, p in enumerate((0, .55, .95))]} if i == 0 else {'overrides': []}))
     a = Art()
-    a.bar([(8, 8), (27, 27)], 5, DARK).poly([(22, 21), (28, 22), (30.5, 30.5), (22, 28)], STEEL, DARK).bar([(3, 21), (5, 13), (13, 5), (21, 3)], 3.4, STEEL).poly([(5, 4), (12, 7), (13, 13), (7, 12), (4, 5)], LIGHT, STEEL)
-    a.line([(3, 20), (5.2, 13), (13, 5.2), (20, 3)], BLUE).line([(3, 22), (17, 17), (22, 3)], CYAN, 1, 2).line([(8, 8), (22, 22)], RED, 1.3).orb(19, 19, 1.8).line([(25, 24), (28, 28)], VIOLET)
+    a.line(P((34, -4), (20, -1), (6, -4)), (150, 190, 225), .9, 2)
+    a.poly(rect(18, 22, -11, 9), SHELL).poly(P((18.4, 8), (21.6, 8), (23, 16), (18.4, 16)), SHELL).poly(P((22, 3), (26, 5), (25, 7.5), (22, 6)), WEAVE)
+    a.bar(P((20, -8), (30, -7.5), (35, -4)), 2.6, GRAPHITE, 1.6).bar(P((20, -8), (10, -7.5), (5, -4)), 2.6, GRAPHITE, 1.6).poly(rect(17.4, 22.6, -11.5, -7), GRAPHITE)
+    a.line(P((20, -11), (20, -2)), CYAN, 1).dots(at(20, 3), at(20, 4.5), at(20, 6))
     item('vibe_crossbow', a, 'item/crossbow', overrides=[])
 
     # Tools
-    a = grip(Art()); a.bar([(8, 6), (15, 4.5), (22, 8), (27, 16), (26, 24)], 4.4, STEEL).disc(21.5, 10.5, 3.1, LIGHT)
-    a.poly([(5.5, 7), (10, 3.5), (12, 8)], LIGHT).poly([(25, 27.5), (28.5, 21), (23.5, 20)], LIGHT)
-    a.line([(7, 6.5), (15, 4.8), (22, 8.2), (26.8, 16), (26, 25)], BLUE, 1.3).line([(9, 23), (18, 14)], VIOLET, 1).orb(21.5, 10.5, 1.8)
-    item('vibe_pickaxe', a, 'item/handheld')
-
-    a = grip(Art(), tx=22, ty=10); a.poly([(13, 8), (17, 2), (22, 4), (29, 4.5), (29.5, 13), (27, 19), (22, 17), (22, 12), (17, 11)], LIGHT, DARK).disc(21, 11, 2.8, STEEL)
-    a.line([(14, 7.5), (17.3, 3)], CYAN, 1.2).line([(27.2, 18), (29, 12.5)], CYAN, 1.2).line([(18, 6), (26, 6.5), (26, 14)], BLUE).line([(9, 23), (18, 14)], VIOLET, 1).orb(21, 11, 1.6)
-    item('vibe_axe', a, 'item/handheld', **big(1))
-
-    a = grip(Art(), tx=19, ty=13); a.poly([(15, 11), (20, 4), (27, 2.5), (29.5, 5), (28, 12), (21, 17)], LIGHT, DARK).poly([(19.5, 10.5), (22, 7), (25.5, 6.5), (25, 10), (21.5, 12.5)], NAVY)
-    a.line([(20, 4.6), (27, 3), (29, 5), (27.5, 12)], CYAN).line([(20, 12), (25, 7)], BLUE, 1.3).line([(8, 24), (16, 16)], VIOLET, 1).orb(18.6, 13.4, 1.6)
-    item('vibe_shovel', a, 'item/handheld')
-
-    a = grip(Art(), tx=23, ty=9); a.bar([(10, 8), (16, 4.5), (24, 6), (27.5, 10)], 4, STEEL, 3).poly([(8, 11.5), (10, 5.5), (15, 3), (15, 7)], LIGHT)
-    a.line([(9, 9.5), (11, 6.5), (16, 4.3), (24, 6)], GREEN, 1.2).line([(9, 23), (19, 13)], VIOLET, 1).orb(24, 8, 1.8)
-    item('vibe_hoe', a, 'item/handheld')
-
-    a = Art(); a.bar([(4, 13), (13, 16), (28, 5)], 3.6, STEEL, 1.6).bar([(19, 28), (16, 19), (27, 4)], 3.6, LIGHT, 1.6)
-    a.bar([(4, 13), (3.5, 20), (9, 21), (13, 16)], 2.4, DARK).bar([(19, 28), (12, 28.5), (11, 23), (16, 19)], 2.4, DARK).disc(15.5, 16.5, 2.4, STEEL)
-    a.line([(16, 15), (27.5, 5)], CYAN, 1.2).line([(4, 14), (3.8, 19.5), (9, 20.7)], VIOLET).line([(18.5, 27.8), (12.3, 28), (11.3, 23)], VIOLET).orb(15.5, 16.5, 1.4)
+    a = grip(Art(), 28)
+    a.poly(P((26, -2.6), (31.5, -2.6), (31.5, 2.6), (26, 2.6)), GRAPHITE)
+    for f in both: a.poly(P((27, 2.4 * f), (31, 2.4 * f), (28.5, 8.5 * f), (22.5, 13 * f), (25.2, 7.6 * f)), SHELL).poly(P((28.3, 8.2 * f), (22, 13.4 * f), (25.2, 8 * f)), METAL).line(P((28.6, 3.6 * f), (26.6, 8 * f)), BLUE, .9)
+    item('vibe_pickaxe', collar(a, 22), 'item/handheld')
+    a = grip(Art(), 30)
+    a.poly(P((28, 0), (28, -3), (30, -8), (15, -8), (18, -5.5), (21.5, -3), (21.5, 0)), SHELL).poly(P((29.6, -7), (30.2, -9.6), (14, -9.6), (16, -7)), METAL).poly(rect(21.5, 28, -3, 2.4), GRAPHITE)
+    a.line(P((29.8, -9.4), (14.6, -9.4)), CYAN, .95)
+    item('vibe_axe', collar(a, 13.5), 'item/handheld', **big(1))
+    a = grip(Art(), 26)
+    a.poly(P((24, -3.8), (33.5, -3.8), (37, -1.6), (37, 1.6), (33.5, 3.8), (24, 3.8)), SHELL).poly(P((33, -3.8), (37.4, -1.6), (37.4, 1.6), (33, 3.8)), METAL).poly(rect(23, 26, -2.2, 2.2), GRAPHITE).line(P((27, 0), (32, 0)), BLUE, .9)
+    item('vibe_shovel', collar(a, 19), 'item/handheld')
+    a = grip(Art(), 29)
+    a.poly(rect(25.4, 28.4, -11.5, 2.4), SHELL).poly(rect(24.6, 29.2, -2.4, 2.6), GRAPHITE)
+    for v in (-10.6, -7.4, -4.2): a.poly(P((25.6, v - .9), (25.6, v + .9), (19.5, v + .5), (19.5, v - .5)), METAL)
+    a.line(P((27, -11), (27, -3.4)), GREEN, .95)
+    item('vibe_hoe', collar(a, 15), 'item/handheld')
+    a = Art()
+    for f in both: a.bar(P((3, 4.6 * f), (10, 4.6 * f), (17, 1.2 * f)), 2.7, WEAVE).poly(P((16, -1.6 * f), (20, -2.4 * f), (35.5, -2.7 * f), (37, -1 * f), (20, .6 * f)), METAL if f > 0 else SHELL)
+    a.disc(*at(18, 0), 2.4, GRAPHITE).line(P((21, 1.9), (34, 2.2)), CYAN, .9).dots(at(16.8, 0), at(18.2, 0), at(19.6, 0))
     item('vibe_shears', a)
 
     # Devices
-    a = Art(); a.bar([(4, 28), (21, 11)], 2.8, DARK)
-    for t in (.15, .45, .75): a.disc(4 + 17 * t, 28 - 17 * t, 2.1, STEEL)
-    a.bar([(18, 14), (16, 7), (21, 2.5)], 2.6, STEEL, 1.4).bar([(18, 14), (25, 16), (29.5, 11)], 2.6, STEEL, 1.4).bar([(20, 12), (22, 10)], 3, LIGHT)
-    a.line([(5, 27), (19, 13)], BLUE, 1).line([(17, 12), (16.2, 7.2), (20, 3.5)], VIOLET).line([(20, 15), (25, 15.8), (28.5, 12)], VIOLET).orb(23.5, 8.5, 3.6, CYAN).orb(23.5, 8.5, 1.4, RED)
-    item('vibe_staff', a, 'item/handheld', **big(1.25))
-
-    a = Art(); a.poly([(9, 30), (7, 20), (9, 12), (23, 12), (25, 20), (23, 30)], STEEL, DARK)
-    for i, top in enumerate((7, 4, 4.5, 7.5)): a.poly([(9 + i * 3.6, 14), (9 + i * 3.6, top), (12.1 + i * 3.6, top), (12.1 + i * 3.6, 14)], LIGHT, STEEL)
-    a.poly([(8, 21), (3, 16), (4, 12.5), (6, 12.5), (10, 17)], LIGHT, STEEL).poly([(7, 24), (25, 24), (24.4, 27), (7.6, 27)], NAVY)
-    for i, top in enumerate((8, 5, 5.5, 8.5)): a.line([(10.5 + i * 3.6, top), (10.5 + i * 3.6, 13)], BLUE, 1, start=i * .2)
-    a.line([(8, 25.5), (24, 25.5)], VIOLET, 1.2).line([(4.7, 14), (8.5, 18.5)], BLUE).orb(16, 18.5, 3, RED)
+    a = grip(Art(), 25, 1.1)
+    a.poly(P((25, -2), (31, -6), (37, -2), (39, 0), (37, 2), (31, 6), (25, 2)), GRAPHITE).cut(P((27, 0), (31, -3.6), (35.4, 0), (31, 3.6)))
+    a.poly(P((28.8, 0), (31, -1.9), (33.2, 0), (31, 1.9)), GLASS).orb(*at(31, 0), 1.3, CYAN).line(P((27.5, -3), (31, -5.1)), BLUE, .8).line(P((27.5, 3), (31, 5.1)), BLUE, .8)
+    item('vibe_staff', collar(a, 20, 1.9), 'item/handheld', **big(1.25))
+    a = Art()
+    for i, top in enumerate((8, 5, 5.5, 8.5)):
+        x = 8 + i * 4
+        a.poly([(x, 16), (x, top), (x + 3, top), (x + 3, 16)], WEAVE).poly([(x, top + 3.5), (x + 3, top + 3.5), (x + 3, 13), (x, 13)], SHELL)
+    a.poly([(7.5, 14), (24, 14), (24, 23), (22, 25), (9.5, 25), (7.5, 23)], SHELL).poly([(24, 17), (28, 13), (29.5, 15), (25, 23)], WEAVE).poly([(9, 25), (22.5, 25), (23.5, 30.5), (8, 30.5)], GRAPHITE)
+    a.poly([(10.5, 16), (21, 16), (21, 22), (10.5, 22)], GLASS).line([(12.5, 18.5), (15.5, 18.5), (17.5, 20.5), (19.5, 20.5)], CYAN, .9).dots((13, 27), (15, 27), (17, 27))
     item('vibe_gauntlet', a)
-
-    a = Art(); a.bar([(5, 27), (22, 10)], 3.2, STEEL).bar([(7, 25), (12, 20)], 4.2, DARK).poly([(20, 6), (26, 6), (26, 12), (20, 12)], LIGHT).poly([(21, 2), (30, 2), (30, 11), (28, 11), (28, 4), (21, 4)], STEEL)
-    a.line([(13, 19), (20, 12)], CYAN, 1.2).line([(21.5, 3), (29, 3), (29, 10.5)], BLUE).orb(23, 9, 2.1, VIOLET).orb(5, 27, 1.2)
+    a = Art()
+    a.poly(rect(1, 23, -2.3, 2.3), SHELL).poly(rect(1, 4, -2.6, 2.6), GRAPHITE).poly(rect(6, 13, -2.3, 2.3), WEAVE).poly(P((23, -2.3), (27, -4), (36.5, -4), (36.5, -2.2), (28, -2), (26.5, 0), (28, 2), (36.5, 2.2), (36.5, 4), (27, 4), (23, 2.3)), GRAPHITE)
+    a.line(P((36, -1.7), (36, 1.7)), CYAN, 1, 2).line(P((29, 0), (32.5, 0)), BLUE, .9, 2).dots(at(16.5, 0), at(18, 0), at(19.5, 0))
     item('vibe_wand', a, 'item/handheld')
-
-    a = Art(); a.poly([(9, 7), (12, 4), (20, 4), (23, 7), (26, 12), (26, 27), (23, 30), (9, 30), (6, 27), (6, 12)], STEEL, DARK).poly([(8, 8), (24, 8), (24.5, 15), (16, 18), (7.5, 15)], LIGHT, STEEL).poly([(9, 20), (23, 20), (23, 28), (9, 28)], NAVY)
-    a.poly([(3, 15), (6, 14), (6, 26), (3, 25)], DARK).poly([(29, 15), (26, 14), (26, 26), (29, 25)], DARK)
-    a.line([(8, 14.6), (16, 17.5), (24, 14.6)], BLUE, 1.2).line([(10, 21), (22, 21), (22, 27), (10, 27), (10, 21)], VIOLET, 1).line([(4.5, 16), (4.5, 24)], BLUE).line([(27.5, 16), (27.5, 24)], BLUE).orb(16, 24, 2, CYAN).orb(16, 13.5, 1.6)
+    a = Art()
+    a.poly([(11, 5), (12, 2.5), (20, 2.5), (21, 5)], WEAVE).cut([(13, 5), (13.4, 4), (18.6, 4), (19, 5)]).poly([(8, 5), (24, 5), (27, 9), (27, 27), (25, 29), (7, 29), (5, 27), (5, 9)], SHELL).poly([(8, 17), (24, 17), (24, 26), (8, 26)], GRAPHITE)
+    a.poly([(6, 14), (26, 14), (26, 15), (6, 15)], OUT).line([(10, 19.5), (22, 19.5)], BLUE, .9).dots((14, 10), (16, 10), (18, 10))
     item('vibe_backpack', a)
-
     frames = []
     for i in range(16):
-        a = Art(); a.disc(16, 16, 12.5, STEEL).disc(16, 16, 10, DARK).disc(16, 16, 8.6, NAVY)
-        for k in range(8): a.line([(16 + 11.2 * math.sin(k * math.pi / 4), 16 - 11.2 * math.cos(k * math.pi / 4))] * 2, VIOLET if k % 2 else BLUE, 2)
-        t = i * math.pi / 8 + math.pi  # vanilla's frame 0 points down
-        dx, dy = math.sin(t), -math.cos(t)
-        a.line([(16, 16), (16 + dx * 7.6, 16 + dy * 7.6)], RED, 2).line([(16, 16), (16 - dx * 6, 16 - dy * 6)], CYAN, 1.4).orb(16, 16, 1.4, CYAN)
-        name = 'vibe_compass' + ('' if i == 0 else f'_{i:02d}')
+        a = Art()
+        a.poly([(8, 3), (24, 3), (29, 8), (29, 24), (24, 29), (8, 29), (3, 24), (3, 8)], SHELL).poly([(9.5, 6), (22.5, 6), (26, 9.5), (26, 22.5), (22.5, 26), (9.5, 26), (6, 22.5), (6, 9.5)], GLASS)
+        for x, y in ((16, 7.4), (24.6, 16), (16, 24.6), (7.4, 16)): a.line([(x, y)] * 2, (90, 100, 120), 1.2)
+        t = 2 * math.pi * i / 16 + math.pi
+        a.line([(16 - 3 * math.sin(t), 16 + 3 * math.cos(t)), (16 + 7 * math.sin(t), 16 - 7 * math.cos(t))], CYAN, 1.3).disc(16, 16, 1, METAL).dots((14, 27), (16, 27), (18, 27))
+        name = 'vibe_compass' if i == 0 else f'vibe_compass_{i:02d}'
         frames.append(name)
         if i: item(name, a)
         else: first = a
     item('vibe_compass', first, overrides=[{'predicate': {'angle': max(0, (i - .5) / 16)}, 'model': 'vibecraft:item/' + frames[i % 16]} for i in range(17)])
-
-    a = Art(); a.poly([(5, 3), (27, 3), (29, 5), (29, 27), (27, 29), (5, 29), (3, 27), (3, 5)], STEEL, DARK).poly([(6, 6), (26, 6), (26, 24), (6, 24)], (8, 16, 40))
-    a.line([(9, 21), (9, 13), (16, 8), (23, 13), (23, 21), (9, 21)], CYAN, 1).line([(14, 21), (14, 16), (18, 16), (18, 21)], BLUE, 1).line([(7, 23), (25, 23)], VIOLET, 1).orb(16, 26.6, 1.2)
+    a = Art(); a.poly([(6, 2.5), (26, 2.5), (27, 3.5), (27, 28.5), (26, 29.5), (6, 29.5), (5, 28.5), (5, 3.5)], SHELL).poly([(7, 5), (25, 5), (25, 25), (7, 25)], GLASS)
+    a.line([(10, 21.5), (10, 14.5), (16, 9.5), (22, 14.5), (22, 21.5), (10, 21.5)], BLUE, .9).line([(16, 21), (16, 16.5)], CYAN, .9).dots((14, 27), (16, 27), (18, 27))
     item('blueprint_tablet', a)
 
     # Armor icons
-    a = Art(); a.poly([(6, 12), (10, 5), (16, 3), (22, 5), (26, 12), (26, 23), (22, 28), (18, 26), (14, 26), (10, 28), (6, 23)], STEEL, DARK).poly([(14.5, 2), (17.5, 2), (17.5, 12), (14.5, 12)], LIGHT).poly([(8, 14), (24, 14), (23, 19), (17, 20), (15, 20), (9, 19)], NAVY)
-    a.poly([(3.5, 11), (6, 9), (6, 19), (3.5, 17)], LIGHT).poly([(28.5, 11), (26, 9), (26, 19), (28.5, 17)], LIGHT)
-    a.line([(9, 16.2), (15.5, 17.8), (16.5, 17.8), (23, 16.2)], CYAN, 2.4).line([(11, 22), (12, 26)], BLUE).line([(21, 22), (20, 26)], BLUE).line([(16, 4), (16, 11)], VIOLET, 1).orb(16, 23.4, 1, RED)
+    mirror = (lambda x: x, lambda x: 32 - x)
+    a = Art(); a.poly([(10, 4), (22, 4), (26, 8), (26, 20), (22, 27.5), (10, 27.5), (6, 20), (6, 8)], SHELL).poly([(7, 12), (25, 12), (25, 16.5), (22, 18.5), (10, 18.5), (7, 16.5)], GLASS).poly([(12, 21), (20, 21), (18.5, 26), (13.5, 26)], GRAPHITE)
+    a.line([(8.5, 16), (11, 17.4), (21, 17.4), (23.5, 16)], CYAN, .9).dots((23, 7), (23, 9), (23, 11))
     item('vibe_helmet', a)
-    a = Art(); a.poly([(4, 5), (11, 3), (13, 6), (19, 6), (21, 3), (28, 5), (30, 12), (25, 14), (24, 28), (16, 30), (8, 28), (7, 14), (2, 12)], STEEL, DARK).poly([(9, 9), (15, 10), (15, 17), (9, 15)], LIGHT, STEEL).poly([(23, 9), (17, 10), (17, 17), (23, 15)], LIGHT, STEEL)
-    a.poly([(12.5, 11), (19.5, 11), (19.5, 18), (12.5, 18)], DARK).line([(16, 19), (16, 28)], RED, 1.2).line([(13, 18), (9, 25)], BLUE).line([(19, 18), (23, 25)], BLUE).line([(4, 10.5), (9, 6.5)], BLUE).line([(28, 10.5), (23, 6.5)], BLUE).line([(10, 27), (22, 27)], VIOLET, 1)
-    for x in range(14, 18):
-        for y in range(12, 17): a.glow[x, y] = (CYAN if x in (14, 17) or y in (12, 16) else RED, 0, 1)
+    a = Art(); a.poly([(9, 5), (13, 5), (14, 7.5), (18, 7.5), (19, 5), (23, 5), (24, 27), (21, 29), (11, 29), (8, 27)], WEAVE)
+    for f in mirror:
+        m = lambda *pts: [(f(x), y) for x, y in pts]
+        a.poly(m((2.5, 8), (5, 4.5), (10, 4), (9.5, 12), (3.5, 14)), GRAPHITE).poly(m((9, 8.5), (15.2, 9.5), (15.2, 17), (9.5, 18)), SHELL).poly(m((10, 20), (15.2, 19), (15.2, 23), (10.5, 24)), SHELL).poly(m((11, 25), (15.2, 24.5), (15.2, 28), (11.5, 28)), SHELL)
+        a.line(m((10.5, 17), (14, 16.2)), BLUE, .8)
+    a.poly([(14, 11), (18, 11), (19, 13), (18, 15), (14, 15), (13, 13)], GRAPHITE).line([(15, 13), (17, 13)], CYAN, 1.8)
     item('vibe_chestplate', a)
-    a = Art(); a.poly([(7, 3), (25, 3), (27, 14), (26, 29), (19, 29), (17.5, 13), (14.5, 13), (13, 29), (6, 29), (5, 14)], STEEL, DARK).poly([(7, 15), (12.5, 15), (12, 20), (7, 20)], LIGHT).poly([(25, 15), (19.5, 15), (20, 20), (25, 20)], LIGHT).poly([(8, 4), (24, 4), (24, 7), (8, 7)], NAVY)
-    a.line([(9, 5.5), (23, 5.5)], VIOLET, 1.2).line([(8, 9), (9.5, 14), (9.5, 28)], BLUE).line([(24, 9), (22.5, 14), (22.5, 28)], BLUE).orb(16, 5.5, 1.4)
-    item('vibe_leggings', a)
-    a = Art(); a.poly([(5, 6), (12, 6), (13, 20), (13, 27), (2, 27), (2, 22), (5, 19)], STEEL, DARK).poly([(20, 6), (27, 6), (27, 19), (30, 22), (30, 27), (19, 27), (19, 20)], STEEL, DARK).poly([(4.5, 10), (12.5, 10), (12.6, 13), (4.5, 13)], LIGHT).poly([(19.5, 10), (27.5, 10), (27.5, 13), (19.4, 13)], LIGHT)
-    a.line([(2.5, 26.3), (12.5, 26.3)], CYAN, 1.4).line([(19.5, 26.3), (29.5, 26.3)], CYAN, 1.4).line([(8.5, 14), (8.5, 22), (4, 23)], BLUE).line([(23.5, 14), (23.5, 22), (28, 23)], BLUE).orb(8.5, 8.2, 1.1).orb(23.5, 8.2, 1.1)
-    for x in (5, 9, 22, 26): a.line([(x + .5, 28.5), (x + .5, 30.5)], CYAN, 1, .7 + 1)
+    a = Art(); a.poly([(7, 4), (25, 4), (26, 14), (25, 28), (18.5, 28), (17.3, 13), (14.7, 13), (13.5, 28), (7, 28), (6, 14)], WEAVE).poly([(7, 3.5), (25, 3.5), (25.3, 7), (6.7, 7)], GRAPHITE)
+    for f in mirror:
+        m = lambda *pts: [(f(x), y) for x, y in pts]
+        a.poly(m((7, 8.5), (13.8, 8.5), (13, 16), (7.2, 17)), SHELL).poly(m((8, 18.5), (12.8, 18), (12.6, 21.5), (8, 22)), GRAPHITE).poly(m((8, 23.5), (12.4, 23.5), (12.2, 27.5), (8, 27.5)), SHELL).line(m((9.5, 20), (11.2, 20)), BLUE, .9)
+    item('vibe_leggings', a.dots((14, 5), (16, 5), (18, 5)))
+    a = Art()
+    for f in mirror:
+        m = lambda *pts: [(f(x), y) for x, y in pts]
+        a.poly(m((5.5, 6), (12.5, 6), (13.2, 26), (2, 26), (2, 22), (5.5, 18)), WEAVE).poly(m((5.5, 5), (12.8, 5), (12.8, 8), (5.5, 8)), GRAPHITE).poly(m((6.5, 9.5), (11.5, 9.5), (11.5, 17), (6.5, 17)), SHELL).poly(m((2, 21.5), (9, 21.5), (9.5, 25), (2, 25)), SHELL)
+        a.line(m((2.5, 26.5), (13, 26.5)), CYAN, .9, 2)
     item('vibe_boots', a)
 
     # Materials
-    a = Art(); a.poly([(13, 3), (19, 8), (22, 20), (16, 29), (10, 22), (9, 11)], NAVY, DARK).poly([(13, 3), (16, 14), (16, 29), (10, 22), (9, 11)], (28, 60, 130)).poly([(23, 16), (27, 20), (25, 28), (21, 26)], NAVY)
-    a.line([(13, 4), (16, 14), (16, 27)], CYAN, 1.1).line([(16, 14), (20, 11)], BLUE).line([(23.5, 17), (24, 26)], BLUE)
+    a = Art(); a.poly([(17, 3), (21, 11), (19, 26), (15, 29), (11, 24), (13, 10)], GLASS).poly([(17, 3), (16, 13), (15, 29), (11, 24), (13, 10)], (24, 40, 74)).line([(16.6, 5), (16, 13), (15.3, 27)], CYAN, .9)
     item('vibe_shard', a)
-    a = Art(); a.poly([(16, 2), (24, 11), (20, 28), (12, 28), (8, 11)], (30, 50, 130), (40, 20, 90)).poly([(16, 2), (24, 11), (16, 14), (8, 11)], (60, 90, 190)).poly([(25, 17), (29, 21), (26, 30), (22, 29)], (50, 34, 110)).poly([(6, 18), (10, 29), (5, 30), (3, 23)], (50, 34, 110))
-    a.line([(16, 3), (16, 14), (16, 27)], CYAN, 1.2).line([(8.6, 11), (16, 14), (23.6, 11)], VIOLET, 1.1).line([(25, 19), (25, 28)], VIOLET).line([(6, 20), (7, 28)], VIOLET)
+    a = Art(); a.poly([(16, 3), (23, 8), (23, 24), (16, 29), (9, 24), (9, 8)], GLASS).poly([(16, 3), (23, 8), (16, 12), (9, 8)], (40, 62, 108)).poly([(9, 8), (16, 12), (16, 29), (9, 24)], (24, 40, 74)).line([(16, 12.5), (16, 28)], CYAN, .9).line([(9.5, 8.5), (16, 12), (22.5, 8.5)], BLUE, .8)
     item('vibe_crystal', a)
-    for name, c, stripe in (('vibe_ingot', STEEL, BLUE), ('vibe_alloy', (58, 40, 84), RED)):
-        a = Art(); a.poly([(8, 12), (25, 7), (30, 15), (28, 22), (9, 27), (2, 19)], c, DARK).poly([(8, 12), (25, 7), (28.5, 13), (11, 18)], mix(c, (170, 190, 230), .28))
-        a.line([(11, 14.5), (25, 10.3)], stripe, 1.3).line([(11, 18.5), (10, 26)], BLUE, 1).line([(14, 22), (27, 18.3)], VIOLET if stripe == RED else CYAN, 1.2)
-        if stripe == RED: a.line([(15, 25), (26, 22)], RED, 1)
+    for name, c, lit, stripe in (('vibe_ingot', SHELL, METAL, CYAN), ('vibe_alloy', WEAVE, GRAPHITE, VIOLET)):
+        a = Art(); a.poly([(8, 12), (25, 8), (30, 16), (28, 22), (9, 26.5), (2, 19)], c).poly([(8, 12), (25, 8), (28.6, 13.8), (11.4, 18)], lit).line([(12.5, 22.4), (26.5, 19)], stripe, .9)
         item(name, a)
-    a = Art(); a.poly([(11, 4), (21, 4), (21, 7), (11, 7)], LIGHT).poly([(8, 7), (24, 7), (24, 28), (22, 30), (10, 30), (8, 28)], STEEL, DARK).poly([(11, 11), (21, 11), (21, 26), (11, 26)], (8, 16, 40))
-    for i in range(4): a.line([(12, 24.5 - i * 3.6), (20, 24.5 - i * 3.6)], [CYAN, CYAN, BLUE, RED][i], 2.2, start=i * .18)
+    a = Art(); a.poly([(10, 5), (22, 5), (23, 6), (23, 27), (22, 28), (10, 28), (9, 27), (9, 6)], SHELL).poly([(13, 2.5), (19, 2.5), (19, 5), (13, 5)], METAL).poly([(12, 8), (20, 8), (20, 25), (12, 25)], GLASS)
+    for i in range(4): a.line([(14, 22.5 - i * 4), (18, 22.5 - i * 4)], CYAN if i < 3 else (50, 70, 100), 1.6)
     item('vibe_energy_cell', a)
-    a = Art(); a.disc(16, 17, 11, NAVY).disc(16, 17, 9.5, (24, 18, 60))
-    for k in range(3): a.line([(16 + r * math.cos(k * 2.094 + r * .32), 17 + r * math.sin(k * 2.094 + r * .32)) for r in range(2, 10)], (CYAN, VIOLET, BLUE)[k], 1.6, start=k / 3)
-    a.orb(16, 17, 2.2, CYAN)
-    for x, y in ((5, 5), (27, 7), (25, 28), (6, 27)): a.line([(x, y)] * 2, VIOLET, 1.8, 2)
+    a = Art(); a.poly([(16, 4), (26, 10), (26, 22), (16, 28), (6, 22), (6, 10)], WEAVE).cut([(16, 7), (23.4, 11.4), (23.4, 20.6), (16, 25), (8.6, 20.6), (8.6, 11.4)])
+    a.line([(16, 10), (21, 13), (21, 19)], BLUE, 1.2, 2).line([(16, 22), (11, 19), (11, 13)], VIOLET, 1.2, 2).orb(16, 16, 2, CYAN)
     item('vibe_essence', a)
-    a = Art(); a.poly([(16, 3), (27, 9), (27, 23), (16, 29), (5, 23), (5, 9)], STEEL, DARK).poly([(16, 3), (27, 9), (16, 15), (5, 9)], LIGHT)
-    a.line([(5.5, 9.3), (16, 15), (26.5, 9.3)], BLUE, 1.1).line([(16, 15), (16, 28)], BLUE, 1.1).orb(10.5, 18.5, 2.4, CYAN).orb(21.5, 18.5, 2.4, CYAN).orb(16, 9, 2, VIOLET)
+    chip = [(9, 5), (23, 5), (27, 9), (27, 23), (23, 27), (9, 27), (5, 23), (5, 9)]
+    a = Art()
+    for t in (10, 14, 18, 22):
+        for x0, y0, x1, y1 in ((t - 1, 2.5, t + 1, 29.5), (2.5, t - 1, 29.5, t + 1)): a.poly([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], METAL)
+    a.poly(chip, SHELL).poly([(11, 11), (21, 11), (21, 21), (11, 21)], GRAPHITE).poly([(13, 13), (19, 13), (19, 19), (13, 19)], GLASS).line([(14, 16), (18, 16)], CYAN, 2.4)
     item('vibe_core', a)
-    a = Art(); a.poly([(16, 1.5), (28.5, 8.7), (28.5, 23.3), (16, 30.5), (3.5, 23.3), (3.5, 8.7)], STEEL, DARK).disc(16, 16, 8.4, DARK).disc(16, 16, 6.6, (40, 6, 18))
-    a.orb(16, 16, 4.8, RED)
-    for k in range(6): t = k * math.pi / 3 + math.pi / 6; a.line([(16 + 8 * math.cos(t), 16 + 8 * math.sin(t)), (16 + 13 * math.cos(t), 16 + 13 * math.sin(t))], CYAN if k % 2 else VIOLET, 1.4)
+    a = Art(); a.poly([(16, 3), (27, 9.5), (27, 22.5), (16, 29), (5, 22.5), (5, 9.5)], SHELL).poly([(16, 8), (23, 12), (23, 20), (16, 24), (9, 20), (9, 12)], OUT).poly([(16, 11), (20.4, 13.5), (20.4, 18.5), (16, 21), (11.6, 18.5), (11.6, 13.5)], GLASS)
+    a.orb(16, 16, 2.4, CYAN).line([(16, 8.6), (22.4, 12.3), (22.4, 19.7), (16, 23.4), (9.6, 19.7), (9.6, 12.3), (16, 8.6)], BLUE, .8).dots((14, 26), (16, 26), (18, 26))
     item('vibe_energy_core', a)
 
 
-def plate(n, seed, base=STEEL, seams=()):
-    """A square metal panel with a bevel and seams."""
+def plate(n, seed, base=SHELL, seams=()):
+    """A matte panel: one lighter edge, narrow seams, hardly any grain."""
     r = random.Random(seed)
     px = blank(n, n)
     for y in range(n):
         for x in range(n):
-            c = mix(base, DARK, .25 + .5 * (x + y) / (2 * n))
-            if x == 0 or y == 0: c = LIGHT
+            c = base
+            if x == 0 or y == 0: c = mix(c, EDGE, .3)
             elif x == n - 1 or y == n - 1: c = OUT
             for s in seams:
-                if x == s or y == s: c = mix(OUT, DARK, .4)
-                elif x == s + 1 or y == s + 1: c = mix(c, LIGHT, .35)
-            px[y][x] = mix(c, (255, 255, 255) if r.random() > .5 else (0, 0, 0), .025)
+                if x == s or y == s: c = OUT
+                elif x == s + 1 or y == s + 1: c = mix(base, EDGE, .2)
+            px[y][x] = mix(c, (255, 255, 255) if r.random() > .5 else (0, 0, 0), .012)
     return px
 
 
-def block_face(name, seed, lines, orbs=(), seams=(), base=STEEL):
+def block_face(name, seed, lines, seams=(), base=SHELL, inset=None, dots=()):
     a = Art()
     a.metal = plate(32, seed, base, seams)
+    if inset: a.poly(*inset)
     for l in lines: a.line(*l)
-    for o in orbs: a.orb(*o)
+    a.dots(*dots)
     frames = []
     for f in range(FRAMES):
         e = a.energy(f)
@@ -321,144 +347,187 @@ def block_face(name, seed, lines, orbs=(), seams=(), base=STEEL):
 
 
 def blocks():
-    square = [(5, 5), (27, 5), (27, 27), (5, 27), (5, 5)]
-    block_face('vibe_block', 1, [(square, BLUE, 1.4)] + [([(16 + 4 * a, 16 + 4 * b), (16 + 11 * a, 16 + 11 * b)], VIOLET, 1.4) for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))], [(16, 16, 3.6, CYAN)], (9, 22))
-    block_face('vibe_forge_top', 2, [([(3, 3), (29, 3), (29, 29), (3, 29), (3, 3)], BLUE, 1.3), ([(16, 5), (27, 16), (16, 27), (5, 16), (16, 5)], VIOLET, 1.3)], [(16, 16, 5.5, RED)], (10, 21))
-    block_face('vibe_forge_side', 3, [([(2, 6), (30, 6)], CYAN, 1.3), ([(2, 26), (12, 26), (15, 22), (18, 22), (21, 26), (30, 26)], BLUE, 1.3)], (), (12, 19), DARK)
-    block_face('vibe_forge_column', 4, [([(8, 0), (8, 32)], RED, 2), ([(16, 0), (16, 32)], CYAN, 2), ([(24, 0), (24, 32)], RED, 2)], (), (4, 27), NAVY)
+    corners = [([(16 + 10.5 * a, 16 + 6 * b), (16 + 10.5 * a, 16 + 10.5 * b), (16 + 6 * a, 16 + 10.5 * b)], BLUE, .9) for a in (1, -1) for b in (1, -1)]
+    block_face('vibe_block', 1, corners, (3, 28), SHELL, ([(11, 11), (21, 11), (21, 21), (11, 21)], GRAPHITE), ((14, 16), (16, 16), (18, 16)))
+    block_face('vibe_forge_top', 2, [([(9, 9), (23, 9), (23, 23), (9, 23), (9, 9)], CYAN, .9)], (4, 27), SHELL, ([(9, 9), (23, 9), (23, 23), (9, 23)], GLASS))
+    block_face('vibe_forge_side', 3, [([(3, 9), (22, 9)], BLUE, .9)], (12, 19), SHELL, None, ((25, 8), (27, 8), (29, 8)))
+    block_face('vibe_forge_column', 4, [([(x, 0), (x, 32)], CYAN if x == 16 else BLUE, .9) for x in (10, 16, 22)], (), GLASS)
     faces = lambda tex, uv, only=('north', 'south', 'east', 'west'): {d: {'uv': uv, 'texture': tex} for d in only}
     box = lambda a, b, side, uv, top: {'from': a, 'to': b, 'faces': {**faces(side, uv), **{d: {'uv': [a[0], a[2], b[0], b[2]], 'texture': top} for d in ('up', 'down')}}}
     model('vibe_forge', {'parent': 'block/block', 'textures': {'top': 'vibecraft:block/vibe_forge_top', 'side': 'vibecraft:block/vibe_forge_side', 'column': 'vibecraft:block/vibe_forge_column', 'particle': 'vibecraft:block/vibe_forge_side'}, 'elements': [
-        box([1, 0, 1], [15, 4, 15], '#side', [1, 9, 15, 13], '#side'), {**box([4, 4, 4], [12, 10, 12], '#column', [4, 2, 12, 8], '#side'), 'neoforge_data': LIT}, box([0, 10, 0], [16, 14, 16], '#side', [0, 1, 16, 5], '#top'),
-        *[box([x, 4, z], [x + 2, 10, z + 2], '#side', [2, 4, 4, 10], '#side') for x in (1, 13) for z in (1, 13)]]}, 'block')
+        box([1, 0, 1], [15, 3, 15], '#side', [1, 11, 15, 14], '#side'), {**box([5, 3, 5], [11, 11, 11], '#column', [5, 2, 11, 10], '#side'), 'neoforge_data': LIT}, box([0, 11, 0], [16, 14, 16], '#side', [0, 3, 16, 6], '#top'),
+        *[box([x, 3, z], [x + 2, 11, z + 2], '#side', [2, 11, 4, 16], '#side') for x in (2, 12) for z in (2, 12)]]}, 'block')
     model('vibe_forge', {'parent': 'vibecraft:block/vibe_forge'})
     with open(os.path.join(ASSETS, 'blockstates', 'vibe_forge.json'), 'w') as f: json.dump({'variants': {'': {'model': 'vibecraft:block/vibe_forge'}}}, f)
 
 
 def shield():
-    """Same place as vanilla's shield, so vanilla's hand positions fit."""
-    a = Art(64)
-    a.poly([(4, 0), (24, 0), (28, 6), (28, 32), (20, 44), (8, 44), (0, 32), (0, 6)], STEEL, DARK).poly([(8, 5), (20, 5), (23, 9), (23, 30), (17, 39), (11, 39), (5, 30), (5, 9)], NAVY, DARK).poly([(9, 14), (19, 14), (22, 21), (19, 29), (9, 29), (6, 21)], STEEL, LIGHT)
-    a.poly([(36, 0), (56, 0), (60, 6), (60, 32), (52, 44), (40, 44), (32, 32), (32, 6)], DARK).poly([(0, 48), (32, 48), (32, 64), (0, 64)], STEEL)
-    a.line([(5, 3), (23, 3), (26, 8), (26, 31), (19, 42), (9, 42), (2, 31), (2, 8), (5, 3)], BLUE, 1.5).line([(14, 6), (14, 13)], RED, 1.6).line([(14, 30), (14, 38)], RED, 1.6).line([(6, 21), (2, 21)], VIOLET, 1.5).line([(22, 21), (26, 21)], VIOLET, 1.5)
-    a.orb(4, 52, 5.6, CYAN).orb(4, 52, 2, RED)
+    """A compact barrier generator. While blocking it unfolds a thin field of light. Vanilla's hand positions fit."""
+    a = Art(128)
+    front = lambda x: [(x + 6, 0), (x + 34, 0), (x + 40, 6), (x + 40, 54), (x + 32, 64), (x + 8, 64), (x, 54), (x, 6)]
+    a.poly(front(0), SHELL).poly([(7, 6), (33, 6), (33, 23), (28, 27), (12, 27), (7, 23)], GRAPHITE).poly([(12, 41), (28, 41), (33, 45), (33, 52), (28, 58), (12, 58), (7, 52), (7, 45)], GRAPHITE)
+    a.poly(front(42), WEAVE).poly([(52, 10), (72, 10), (72, 54), (52, 54)], SHELL).poly([(84, 0), (92, 0), (92, 40), (84, 40)], GRAPHITE).poly([(96, 0), (112, 0), (112, 16), (96, 16)], GRAPHITE).poly([(99, 3), (109, 3), (109, 13), (99, 13)], GLASS).poly([(84, 48), (92, 48), (92, 56), (84, 56)], GRAPHITE)
+    a.line([(3, 33), (9, 33)], BLUE, 1.6).line([(31, 33), (37, 33)], BLUE, 1.6).line([(14, 46), (26, 46)], BLUE, 1.4).line([(88, 6), (88, 34)], BLUE, 1.2).orb(104, 8, 3.2, CYAN)
+    for i, c in enumerate(TRIAD): a.line([(16 + i * 4, 12)] * 2, c, 2.2)
     metal, frames = a.finish(), []
     for f in range(FRAMES):
         e = a.energy(f)
-        frames.append([[e[y][x] or metal[y][x] for x in range(64)] for y in range(64)])
+        px = [[e[y][x] or metal[y][x] for x in range(128)] for y in range(128)]
+        for y in range(48):
+            for x in range(36): # the field: a fine grid, brighter at the edge, with cut corners
+                edge, corner = min(x, y, 35 - x, 47 - y), min(x, 35 - x) + min(y, 47 - y)
+                if corner >= 7: px[80 + y][x] = CYAN + (200,) if edge == 0 or corner == 7 else BLUE + ((70 if (x + y) % 6 == 0 or (x - y) % 6 == 0 else 26) + int(10 * math.sin(2 * math.pi * (f / FRAMES - y / 24))),)
+        frames.append(px)
     animate('item/vibe_shield', frames)
-    uv = lambda x, y, w, h: [x / 4, y / 4, (x + w) / 4, (y + h) / 4]
-    edge = {'uv': uv(16, 50, 8, 8), 'texture': '#0'}
+    uv = lambda x, y, w, h: [x / 8, y / 8, (x + w) / 8, (y + h) / 8]
+    edge = {'uv': uv(84, 48, 8, 8), 'texture': '#0'}
     def box(a, b, front=None, back=None, **more):
         f = {d: edge for d in ('up', 'down', 'east', 'west')}
         f['south'] = {'uv': front, 'texture': '#0'} if front else edge
         f['north'] = {'uv': back, 'texture': '#0'} if back else edge
         return {'from': a, 'to': b, 'faces': f, **more}
-    body = [box([-5, -11, 1], [5, 11, 2], uv(4, 0, 20, 44), uv(36, 0, 20, 44)), box([-7, -5, .6], [-5, 8, 1.6], uv(0, 6, 4, 26), uv(56, 6, 4, 26)), box([5, -5, .6], [7, 8, 1.6], uv(24, 6, 4, 26), uv(32, 6, 4, 26)),
-            box([-2, -1, 2], [2, 3, 3], uv(0, 48, 8, 8), None, neoforge_data=LIT), box([-1, -3, -5], [1, 3, 1])]
-    van = {'thirdperson_righthand': ([0, 90, 0], [10, 6, -4], 1), 'thirdperson_lefthand': ([0, 90, 0], [10, 6, 12], 1), 'firstperson_righthand': ([0, 180, 5], [-10, 2, -10], 1.25), 'firstperson_lefthand': ([0, 180, 5], [10, 0, -10], 1.25), 'gui': ([15, -25, -5], [2, 3, 0], .65), 'fixed': ([0, 180, 0], [-4.5, 4.5, -5], .55), 'ground': ([0, 0, 0], [2, 4, 2], .25)}
+    body = [box([-5, -8, 1], [5, 8, 2], uv(0, 0, 40, 64), uv(42, 0, 40, 64)), box([-6.4, -5, .7], [-5, 5, 1.7], uv(84, 0, 8, 40), uv(84, 0, 8, 40)), box([5, -5, .7], [6.4, 5, 1.7], uv(84, 0, 8, 40), uv(84, 0, 8, 40)),
+            box([-2, -2, 2], [2, 2, 2.8], uv(96, 0, 16, 16), None, neoforge_data=LIT), box([-1, -3, -5], [1, 3, 1])]
+    field = {'from': [-9, -12, 3.6], 'to': [9, 12, 3.6], 'neoforge_data': LIT, 'faces': {d: {'uv': uv(0, 80, 36, 48), 'texture': '#0'} for d in ('south', 'north')}}
+    van = {'thirdperson_righthand': ([0, 90, 0], [10, 6, -4], 1), 'thirdperson_lefthand': ([0, 90, 0], [10, 6, 12], 1), 'firstperson_righthand': ([0, 180, 5], [-10, 2, -10], 1.25), 'firstperson_lefthand': ([0, 180, 5], [10, 0, -10], 1.25), 'gui': ([15, -25, -5], [2, 3, 0], .85), 'fixed': ([0, 180, 0], [-4.5, 4.5, -5], .7), 'ground': ([0, 0, 0], [2, 4, 2], .3)}
     up = {'thirdperson_righthand': ([45, 155, 0], [-3.49, 11, -2], 1), 'thirdperson_lefthand': ([45, 155, 0], [11.51, 7, 2.5], 1), 'firstperson_righthand': ([0, 180, -5], [-15, 5, -11], 1.25), 'firstperson_lefthand': ([0, 180, -5], [5, 5, -11], 1.25), 'gui': van['gui']}
     show = lambda d: {k: {'rotation': r, 'translation': t, 'scale': [s] * 3} for k, (r, t, s) in d.items()}
-    base = {'gui_light': 'front', 'textures': {'0': 'vibecraft:item/vibe_shield', 'particle': 'vibecraft:item/vibe_shield'}, 'elements': body}
-    model('vibe_shield', {**base, 'display': show(van), 'overrides': [{'predicate': {'blocking': 1}, 'model': 'vibecraft:item/vibe_shield_blocking'}]})
-    model('vibe_shield_blocking', {**base, 'display': show(up)})
+    base = {'gui_light': 'front', 'textures': {'0': 'vibecraft:item/vibe_shield', 'particle': 'vibecraft:item/vibe_shield'}}
+    model('vibe_shield', {**base, 'elements': body, 'display': show(van), 'overrides': [{'predicate': {'blocking': 1}, 'model': 'vibecraft:item/vibe_shield_blocking'}]})
+    model('vibe_shield_blocking', {**base, 'elements': body + [field], 'display': show(up)})
 
 
 def armor():
     """Paints the boxes that VibeArmorModel.java declares: one place defines the shape, this only colors it."""
     source = open(os.path.join(ROOT, 'java', 'dev', 'vibecraft', 'ui', 'VibeArmorModel.java')).read()
     K = 4  # pixels per model unit
-    boxes = [(m[0] == 'OUTER', m[1], *map(int, m[2].split(','))) for m in re.findall(r'(OUTER|INNER), "(\w+)", new int\[]\{([-\d, ]+)}', source)]
+    boxes = {(m[0] == 'OUTER', m[1]): tuple(map(int, m[2].split(','))) for m in re.findall(r'(OUTER|INNER), "(\w+)", new int\[]\{([\d, ]+)}', source)}
     vanilla = [('head', 0, 0, 8, 8, 8), ('body', 16, 16, 8, 12, 4), ('arm', 40, 16, 4, 12, 4), ('leg', 0, 16, 4, 12, 4)]
     for outer in (True, False):
-        size = 64 * K
-        metal, glow, core, eyes = blank(size, size), blank(size, size), blank(size, size), blank(size, size)
+        W, H = 64 * K, 128 * K
+        metal, glow, core, eyes = (blank(W, H) for _ in range(4))
         r = random.Random(7 if outer else 8)
 
-        def side(x, y, w, h, base, deep=False):
-            """One face: beveled plate."""
-            X, Y, W, H = x * K, y * K, w * K, h * K
-            for j in range(H):
-                for i in range(W):
-                    c = mix(base, DARK, .15 + .6 * j / H)
-                    if i == 0 or j == 0: c = mix(c, LIGHT, .8)
-                    if i == W - 1 or j == H - 1: c = OUT
-                    if deep and 0 < i < W - 1 and (j // 2) % 2 == 0 and 0 < j < H - 1: c = mix(c, OUT, .35)
-                    metal[Y + j][X + i] = mix(c, (255, 255, 255) if r.random() > .5 else (0, 0, 0), .03) + (255,)
+        def faces(u, v, w, h, d):
+            return {'right': (u, v + d, d, h), 'front': (u + d, v + d, w, h), 'left': (u + d + w, v + d, d, h), 'back': (u + 2 * d + w, v + d, w, h), 'top': (u + d, v, w, d), 'bottom': (u + d + w, v, w, d)}
 
-        def groove(x, y, w, h, path, on=glow, width=1, color=(255, 255, 255)):
-            """A light line in the units of the model, with a soft edge and a dark bed below it."""
+        def dot(x, y, c): metal[y][x] = mix(c, (255, 255, 255) if r.random() > .5 else (0, 0, 0), .01) + (255,)
+
+        def weave(face, start=0):
+            """The flexible layer below the plates."""
+            x, y, w, h = (n * K for n in face)
+            for j in range(int(start * K), h):
+                for i in range(w): dot(x + i, y + j, mix(WEAVE, EDGE if (i // 2 + j // 2) % 2 == 0 else OUT, .06 if (i // 2 + j // 2) % 2 == 0 else .18))
+
+        def plate(face, base=SHELL, x0=0, y0=0, x1=None, y1=None, cut=2):
+            """A matte plate on a face, in model units: softer towards the bottom, one light edge on top, chamfered corners."""
+            x, y, w, h = face
+            X0, Y0, X1, Y1 = int((x + x0) * K), int((y + y0) * K), int((x + (w if x1 is None else x1)) * K), int((y + (h if y1 is None else y1)) * K)
+            for q in range(Y0, Y1):
+                for p in range(X0, X1):
+                    i, j, I, J = p - X0, q - Y0, X1 - 1 - p, Y1 - 1 - q
+                    if min(i, I) + min(j, J) < cut:
+                        dot(p, q, OUT); continue
+                    c = mix(base, OUT, .3 * j / max(1, j + J))
+                    if j == 0 or min(i, I) + j == cut: c = mix(base, EDGE, .5)
+                    elif i == 0: c = mix(base, EDGE, .16)
+                    elif J == 0 or I == 0: c = mix(base, OUT, .75)
+                    dot(p, q, c)
+
+        def seam(face, *path):
+            """A narrow gap between plates."""
+            x, y, w, h = face
+            for j in range(h * K):
+                for i in range(w * K):
+                    if min(away(i + .5, j + .5, (a[0] * K, a[1] * K), (b[0] * K, b[1] * K))[0] for a, b in zip(path, path[1:])) <= .6: dot(x * K + i, y * K + j, OUT)
+
+        def line(face, path, on=glow, width=.5, color=(255, 255, 255)):
+            """A thin light, set into a dark groove."""
+            x, y, w, h = face
             for j in range(h * K):
                 for i in range(w * K):
                     d = min(away(i + .5, j + .5, (a[0] * K, a[1] * K), (b[0] * K, b[1] * K))[0] for a, b in zip(path, path[1:]))
-                    if d > width + 1: continue
-                    v = 1 if d <= width * .6 else .55 if d <= width else .18
                     X, Y = x * K + i, y * K + j
-                    if on[Y][X] is None or on[Y][X][0] < 255 * v: on[Y][X] = tuple(int(c * v) for c in color) + (255,)
-                    if d <= width and metal[Y][X]: metal[Y][X] = mix(metal[Y][X][:3], NAVY, .75) + (255,)
+                    if d <= width + 1 and metal[Y][X]: metal[Y][X] = mix(metal[Y][X][:3], OUT, .7) + (255,)
+                    if d <= width:
+                        on[Y][X] = color + (255,)
+                        # A trace of it stays in the plain texture, for armor stands and other wearers without the light layer.
+                        if metal[Y][X]: metal[Y][X] = mix(OUT, CYAN if on is not glow else BLUE, .32) + (255,)
 
-        def cube(u, v, w, h, d, base, deep=False):
-            """Faces as the game unfolds them: right, front, left, back below; top and bottom above."""
-            f = {'right': (u, v + d, d, h), 'front': (u + d, v + d, w, h), 'left': (u + d + w, v + d, d, h), 'back': (u + 2 * d + w, v + d, w, h), 'top': (u + d, v, w, d), 'bottom': (u + d + w, v, w, d)}
-            for s in f.values(): side(*s, base, deep)
-            return f
+        def triad(face, x, y, dx=0, dy=.75):
+            """The signature. It keeps its own colors, so it goes with the visor's texture."""
+            for k, c in enumerate(TRIAD):
+                X, Y = int((face[0] + x + dx * k) * K), int((face[1] + y + dy * k) * K)
+                eyes[Y][X] = metal[Y][X] = mix(c, (0, 0, 0), .15) + (255,)
 
         for part, u, v, w, h, d in vanilla:
-            if outer or part in ('body', 'leg'):
-                f = cube(u, v, w, h, d, STEEL if part != 'body' else NAVY, part == 'body')
-                if part == 'head' and outer:
-                    fr = f['front']
-                    groove(*fr, [(.9, 4.1), (3.4, 4.8), (4.6, 4.8), (7.1, 4.1)], eyes, 3, CYAN)
-                    groove(*fr, [(2, 6.2), (2.6, 7.6)]); groove(*fr, [(6, 6.2), (5.4, 7.6)])
-                    for s in ('right', 'left'): groove(*f[s], [(1, 6.5), (3, 4.5), (6, 4.5), (7.2, 2)])
-                    groove(*f['back'], [(4, 1), (4, 5), (2, 7)]); groove(*f['back'], [(4, 5), (6, 7)]); groove(*f['top'], [(1.5, 7), (1.5, 1)]); groove(*f['top'], [(6.5, 7), (6.5, 1)])
-                elif part == 'body':
-                    fr, bk = f['front'], f['back']
-                    if outer:
-                        groove(*fr, [(4, 5.5), (4, 11.5)], core, 1.4); groove(*fr, [(3, 5), (1, 8), (1, 11.5)]); groove(*fr, [(5, 5), (7, 8), (7, 11.5)]); groove(*fr, [(.6, .8), (3.2, 3)], core); groove(*fr, [(7.4, .8), (4.8, 3)], core)
-                        groove(*bk, [(1, 1), (2, 4), (2, 11)]); groove(*bk, [(7, 1), (6, 4), (6, 11)])
-                    else: groove(*fr, [(.5, 10.2), (7.5, 10.2)]); groove(*bk, [(.5, 10.2), (7.5, 10.2)])
-                    for s in ('right', 'left'): groove(*f[s], [(2, 6), (2, 11.5)])
-                elif part == 'arm':
-                    groove(*f['front'], [(2, 4.5), (2, 9), (3.2, 11)]); groove(*f['right'], [(2, 5), (2, 11.3)]); groove(*f['back'], [(2, 5), (2, 9)]); groove(*f['bottom'], [(1, 2), (3, 2)], core)
-                elif part == 'leg' and outer:
-                    for s in ('front', 'right', 'left', 'back'): groove(*f[s], [(0, 11.5), (4, 11.5)], glow, 1.5); groove(*f[s], [(2, 7), (2, 11)])
-                    groove(*f['bottom'], [(1, 1), (3, 1), (3, 3), (1, 3), (1, 1)])
-                elif part == 'leg':
-                    groove(*f['front'], [(1, .5), (1, 4), (2, 5.5), (2, 9)]); groove(*f['right'], [(2, .5), (2, 9)]); groove(*f['back'], [(2, 1), (2, 9)]); groove(*f['left'], [(2, 1), (2, 4)])
-        if outer:  # feet and legs share a sheet in vanilla; only the lower half of the leg is a boot
-            for y in range(16 * K, 26 * K):
-                for x in range(16 * K):
-                    if y >= 20 * K or x < 16 * K:
-                        if y < 20 * K and x >= 8 * K: continue  # keep the sole
-                        metal[y][x] = glow[y][x] = core[y][x] = None
-        else:  # leggings end at the ankle
-            for y in range(16 * K, 32 * K):
-                for x in range(16 * K):
-                    if y >= 30 * K or (y < 20 * K): metal[y][x] = glow[y][x] = None
-        for o, name, u, v, x, y, z, w, h, d in boxes:
+            f = faces(u, v, w, h, d)
+            if not outer and part not in ('body', 'leg'): continue
+            boots = outer and part == 'leg'
+            sides = [f[n] for n in ('front', 'right', 'left', 'back')]
+            if part == 'head':
+                for n, s in f.items(): plate(s, SHELL, cut=0)
+                fr = f['front']
+                # Shell above, a narrow band of dark glass, the mask below.
+                for s, (x0, x1) in ((fr, (0, 8)), (f['right'], (5, 8)), (f['left'], (0, 3))):
+                    x, y = s[0], s[1]
+                    for q in range(int(3 * K), int(5 * K)):
+                        for p in range(x0 * K, x1 * K):
+                            t = (q - 3 * K) / (2 * K)
+                            dot(x * K + p, y * K + q, mix(mix(GLASS, (44, 78, 128), max(0, .5 - t)), OUT, .25 * t) if 0 < q - 3 * K < 2 * K - 1 else OUT)
+                    line(s, [(x0 + (.5 if s is fr else 0), 4.62), (x1 - (.5 if s is fr else 0), 4.62)], eyes, .5, CYAN)
+                seam(fr, (4, 0), (4, 2.6)); seam(f['top'], (4, 0), (4, 8)); seam(f['back'], (0, 4.6), (8, 4.6))
+                for s in ('right', 'left'): seam(f[s], (0, 5.6), (8, 5.6))
+            else:
+                for n, s in f.items():
+                    if boots and n == 'top': continue
+                    if n in ('top', 'bottom'): plate(s, GRAPHITE if n == 'bottom' else SHELL, cut=0)
+                    else: weave(s, 7 if boots or (not outer and part == 'body') else 0)
+            if part == 'body' and outer:
+                fr, bk = f['front'], f['back']
+                plate(fr, SHELL, 0, 0, 8, 1.2, 0); plate(fr, SHELL, 0, 5.8, 2, 11.2); plate(fr, SHELL, 6, 5.8, 8, 11.2); plate(bk, SHELL, 0, 0, 8, 5.4); plate(bk, SHELL, 0, 6, 8, 11.2)
+                for s in ('right', 'left'): plate(f[s], SHELL, 0, 1.5, 4, 5.4); plate(f[s], SHELL, .5, 6, 3.5, 11)
+                line(fr, [(1.6, 6.4), (1.6, 9.8)])
+                line(fr, [(6.4, 6.4), (6.4, 9.8)])
+            elif part == 'body': [plate(s, GRAPHITE, 0, 10, s[2], 12, 0) for s in sides]; triad(f['front'], 3.1, 10.8, .75, 0)
+            elif part == 'arm':
+                for s in sides: plate(s, SHELL, .25, 5, 3.75, 10); plate(s, GRAPHITE, 0, 10.4, 4, 11.4, 0)
+                line(f['front'], [(2, 5.8), (2, 7.6)])
+            elif boots:
+                for s in sides:
+                    plate(s, SHELL, 0, 7, 4, 11.3, 0)
+                    line(s, [(0, 11.62), (4, 11.62)], glow, .5)
+            elif part == 'leg':
+                for s in sides: plate(s, SHELL, .25, .5, 3.75, 4.4); plate(s, SHELL, .25, 6.6, 3.75, 12, 0)
+
+        for (o, name), (u, v, w, h, d) in boxes.items():
             if o != outer: continue
-            f = cube(u, v, w, h, d, {'core': DARK, 'crest': LIGHT, 'shoulder': STEEL, 'plate': LIGHT, 'brow': LIGHT}.get(name, STEEL), name in ('spine', 'thruster'))
-            fr, mid = f['front'], lambda s: [(s[2] / 2, .4), (s[2] / 2, s[3] - .4)]
+            f = faces(u, v, w, h, d)
+            for n, s in f.items(): plate(s, GRAPHITE if name in ('temple', 'nape', 'core', 'spine', 'elbow', 'thruster', 'knee', 'cap') else SHELL, cut=2 if n in ('front', 'back') and min(s[2:]) > 1 else 0)
+            fr = f['front']
             if name == 'core':
-                for s in f.values(): groove(*s, [(0, 0), (s[2], 0), (s[2], s[3]), (0, s[3]), (0, 0)], glow, 1.2)
-                groove(*fr, [(1.5, 1.5), (1.5, 1.5)], core, 3.6)
-            elif name in ('shoulder',):
-                for s in ('front', 'back', 'right', 'left'): groove(*f[s], [(.5, h - .7), (f[s][2] - .5, h - .7)])
-                groove(*f['top'], [(1, 1), (w - 1, 1), (w - 1, d - 1), (1, d - 1), (1, 1)])
-            elif name == 'pauldron': groove(*f['top'], mid(f['top']), core, 1.4)
-            elif name == 'crest': groove(*f['top'], [(.5, .5), (.5, d - .5)], core, .9)
-            elif name == 'spine': groove(*f['back'], mid(f['back']), core, 1.6); groove(*f['back'], [(.6, 1), (.6, h - 1)]); groove(*f['back'], [(w - .6, 1), (w - .6, h - 1)])
-            elif name == 'thruster': groove(*f['bottom'], [(w / 2, d / 2)] * 2, glow, 2.6); groove(*f['back'], mid(f['back']), core)
-            elif name in ('fin', 'cuff', 'hip'):
-                for s in ('right', 'left'): groove(*f[s], mid(f[s]))
-            elif name in ('knee', 'toe', 'belt'): groove(*fr, [(.5, fr[3] / 2), (w - .5, fr[3] / 2)], core if name == 'belt' else glow)
-            elif name == 'plate': groove(*fr, [(.5, 4.3), (2.5, 4.3)])
+                line(fr, [(.55, .55), (1.45, .55), (1.45, 1.45), (.55, 1.45), (.55, .55)], glow, .5); line(fr, [(1, 1)] * 2, core, 1.2)
+            elif name == 'chest': line(fr, [(.7, 3.45), (3.2, 3.45)])
+            elif name == 'temple':
+                for s in ('right', 'left'): triad(f[s], 1.9, .55)
+            elif name == 'jaw': seam(fr, (1, 1.2), (4, 1.2)); seam(fr, (1.4, 2.1), (3.6, 2.1))
+            elif name == 'abs': seam(fr, (0, 1.7), (4, 1.7)); seam(fr, (0, 3.4), (4, 3.4)); seam(fr, (2, 0), (2, 5))
+            elif name == 'spine': line(f['back'], [(1.5, 1), (1.5, 8)], core, .5)
+            elif name == 'cap':
+                for s in ('front', 'back', 'left', 'right'): line(f[s], [(.6, 2.4), (f[s][2] - .6, 2.4)])
+            elif name == 'bracer':
+                for s in ('right', 'left'): line(f[s], [(1.5, .8), (1.5, 4.2)])
+            elif name == 'thruster': line(f['back'], [(.6, 1.5), (1.4, 1.5)], core, .6); line(f['bottom'], [(.5, .5), (1.5, .5)], core, 1)
+            elif name == 'knee': line(fr, [(.6, 1), (1.4, 1)])
+            elif name == 'hip':
+                for s in ('right', 'left'): line(f[s], [(1.5, .8), (1.5, 1.6)])
         n = '1' if outer else '2'
-        write('models/armor/vibe_layer_' + n, size, size, metal)
-        write('models/armor/vibe_glow_' + n, size, size, glow)
-        write('models/armor/vibe_plasma_' + n, size, size, core)
-        if outer: write('models/armor/vibe_glow_eyes', size, size, eyes)
+        write('models/armor/vibe_layer_' + n, W, H, metal)
+        write('models/armor/vibe_glow_' + n, W, H, glow)
+        write('models/armor/vibe_plasma_' + n, W, H, core)
+        if outer: # the field that runs over the suit when Vibe Mode starts
+            write('models/armor/vibe_field', 128, 128, [[(255, 255, 255, 255) if (x + y) % 16 == 0 or (x - y) % 16 == 0 else (0, 0, 0, 255) for x in range(128)] for y in range(128)])
+        write('models/armor/vibe_glow_eyes' + ('' if outer else '_2'), W, H, eyes)
 
 
 if __name__ == '__main__':

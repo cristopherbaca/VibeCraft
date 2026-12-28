@@ -46,7 +46,7 @@ public final class SettingsScreen extends VibeScreen {
             message = problem.isEmpty() ? text("settings.mcp." + all.externalMcp() + ".help") : Component.literal(problem);
         });
         if (!dev.vibecraft.mcp.ExternalMcp.url().isEmpty()) {
-            button(x, at, width, Style.VIOLET, () -> text("settings.mcp.copy", dev.vibecraft.mcp.ExternalMcp.url()), () -> { minecraft.keyboardHandler.setClipboard(dev.vibecraft.mcp.ExternalMcp.clientConfig()); message = text("settings.mcp.copied"); });
+            button(x, at, width, Style.QUIET, () -> text("settings.mcp.copy", dev.vibecraft.mcp.ExternalMcp.url()), () -> { minecraft.keyboardHandler.setClipboard(dev.vibecraft.mcp.ExternalMcp.clientConfig()); message = text("settings.mcp.copied"); });
             at += 22;
         }
         if (service != null) at = row(x, at, width, "settings.effort", Component.literal(service.config.effort), () -> {
@@ -73,7 +73,7 @@ public final class SettingsScreen extends VibeScreen {
     private int row(int x, int y, int width, String key, Component value, Change change) {
         rows.add(new Row(key, y));
         int bw = width / 2 - 10;
-        addRenderableWidget(new Style.Button(x + width - bw, y, bw, 16, Style.BLUE, () -> value, () -> {
+        addRenderableWidget(new Style.Button(x + width - bw, y, bw, 16, Style.QUIET, () -> value, () -> {
             try { change.run(); message = Component.empty(); } catch (IOException | AiException e) { message = Component.literal(String.valueOf(e.getMessage())); }
             refresh();
         }));

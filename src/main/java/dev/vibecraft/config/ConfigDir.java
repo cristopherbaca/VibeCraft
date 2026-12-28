@@ -14,14 +14,15 @@ public final class ConfigDir {
 
     public static synchronized Path open(Path configs) throws IOException {
         Path dir = configs.resolve("vibecraft");
-        if (Files.exists(dir)) return dir;
+        // Other files, such as equipment.json, may be there before the settings were taken over.
+        if (Files.exists(dir.resolve("config.json")) || Files.exists(dir.resolve("connections.json"))) return dir;
         for (String name : OLD_NAMES) {
             Path old = configs.resolve(name);
             if (!Files.isDirectory(old)) continue;
             Files.createDirectories(dir.resolve("skills"));
             if (Files.exists(old.resolve("config.json"))) Files.copy(old.resolve("config.json"), dir.resolve("config.json"));
             if (Files.isDirectory(old.resolve("skills")))
-                try (var files = Files.list(old.resolve("skills"))) { for (Path f : files.filter(Files::isRegularFile).toList()) Files.copy(f, dir.resolve("skills").resolve(f.getFileName())); }
+                try (var files = Files.list(old.resolve("skills"))) { for (Path f : files.filter(Files::isRegularFile).toList()) if (!Files.exists(dir.resolve("skills").resolve(f.getFileName()))) Files.copy(f, dir.resolve("skills").resolve(f.getFileName())); }
             return dir;
         }
         Files.createDirectories(dir);

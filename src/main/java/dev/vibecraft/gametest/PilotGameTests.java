@@ -419,7 +419,7 @@ public final class PilotGameTests {
             var south = new net.minecraft.world.phys.Vec3(0, 0, 4);
             check(dev.vibecraft.item.Superman.path(p, new net.minecraft.world.phys.Vec3(0, 0, -2)).isEmpty(), "open air has nothing to clear");
             var path = new java.util.ArrayList<>(dev.vibecraft.item.Superman.path(p, south));
-            check(path.size() > 20 && !path.contains(h.absolutePos(bedrock)), "a hole through the wall, but not the bedrock: " + path.size());
+            check(path.size() > 20 && path.contains(h.absolutePos(bedrock)), "a hole through the wall, bedrock included: " + path.size());
             var request = new dev.vibecraft.item.SmashPayload(south, path);
 
             p.getAbilities().flying = true;
@@ -433,8 +433,8 @@ public final class PilotGameTests {
             check(dev.vibecraft.item.Superman.smash(p, new dev.vibecraft.item.SmashPayload(south, java.util.List.of(p.blockPosition().offset(100, 0, 0)))) == 0, "nothing far away");
 
             int broken = dev.vibecraft.item.Superman.smash(p, request);
-            check(broken == path.size() && h.getBlockState(new BlockPos(8, 4, 8)).isAir() && h.getBlockState(chest).isAir() && !h.getBlockState(bedrock).isAir(), "wall and chest gone, bedrock stays: " + broken);
-            check(dev.vibecraft.item.Superman.path(p, south).isEmpty() || !h.getBlockState(bedrock).isAir(), "the way is free");
+            check(broken == path.size() && h.getBlockState(new BlockPos(8, 4, 8)).isAir() && h.getBlockState(chest).isAir() && h.getBlockState(bedrock).isAir(), "wall, chest and bedrock gone: " + broken);
+            check(dev.vibecraft.item.Superman.path(p, south).isEmpty(), "the way is free");
             int diamonds = level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(h.absolutePos(chest)).inflate(6), e -> e.getItem().is(net.minecraft.world.item.Items.DIAMOND)).stream().mapToInt(e -> e.getItem().getCount()).sum();
             check(diamonds == 5, "a smashed chest drops what it held: " + diamonds);
 

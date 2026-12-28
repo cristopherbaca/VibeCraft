@@ -2,7 +2,6 @@ package dev.vibecraft.item;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -34,9 +33,9 @@ import java.util.WeakHashMap;
  * everything that really changes the world is decided here, on the server.
  */
 public final class Superman {
-    /** Blocks per tick: 80 blocks a second. */
-    public static final double TOP_SPEED = 4;
-    private static final double REACH = 12;
+    /** Blocks per tick: 180 blocks a second. The game itself refuses more than 10 blocks a tick. */
+    public static final double TOP_SPEED = 9;
+    private static final double REACH = 18;
     private static final int PUNCH_TICKS = 8;
     /** Server thread only. */
     private static final Map<Player, Integer> LAST_PUNCH = new WeakHashMap<>();
@@ -99,14 +98,14 @@ public final class Superman {
             if (Vec3.atCenterOf(q).distanceToSqr(center) <= radius * radius && breakable(level, q, level.getBlockState(q))) out.add(q.immutable());
     }
 
-    /** Not air, water or lava, and not bedrock, barriers or portal frames. */
-    private static boolean breakable(Level level, BlockPos pos, BlockState s) { return !s.isAir() && !s.liquid() && s.getDestroySpeed(level, pos) >= 0; }
+    /** Everything solid, bedrock and barriers too. Of the unbreakable blocks only those one can walk through stay, such as portals. */
+    private static boolean breakable(Level level, BlockPos pos, BlockState s) { return !s.isAir() && !s.liquid() && (s.getDestroySpeed(level, pos) >= 0 || !s.getCollisionShape(level, pos).isEmpty()); }
 
     /** Clears the path and throws monsters aside. Whatever the client asked for but may not have is sent back to it. */
     public static int smash(ServerPlayer p, SmashPayload request) {
         Vec3 motion = request.motion();
         double length = motion.length();
-        boolean allowed = ready(p) && length <= TOP_SPEED * 1.5; // false for NaN too
+        boolean allowed = ready(p) && length <= TOP_SPEED * 1.1; // false for NaN too
         List<BlockPos> blocks = new ArrayList<>();
         for (BlockPos q : request.blocks()) {
             if (!q.closerToCenterThan(p.position(), REACH)) continue; // never touch, or load, anything far away
@@ -116,7 +115,7 @@ public final class Superman {
         int broken = destroy(p, blocks);
         if (broken > 0 && p.tickCount % 3 == 0) {
             p.serverLevel().playSound(null, p.blockPosition(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS, 0.7f, 1.1f + p.getRandom().nextFloat() * 0.3f);
-            p.serverLevel().sendParticles(ParticleTypes.EXPLOSION, p.getX() + motion.x, p.getY() + 1 + motion.y, p.getZ() + motion.z, 2, 0.8, 0.8, 0.8, 0);
+            p.serverLevel().sendParticles(VibeMode.ENERGY, p.getX() + motion.x, p.getY() + 1 + motion.y, p.getZ() + motion.z, 4, 0.8, 0.8, 0.8, 0);
         }
         if (length > 1) for (LivingEntity e : p.serverLevel().getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().expandTowards(motion).inflate(1), e -> e instanceof Enemy && e.isAlive()))
             launch(p, e, motion.normalize());
@@ -128,7 +127,7 @@ public final class Superman {
         Vec3 center = Vec3.atCenterOf(pos.relative(face.getOpposite()));
         Set<BlockPos> blocks = new LinkedHashSet<>();
         sphere(p.level(), center, 3.3, blocks);
-        p.serverLevel().sendParticles(ParticleTypes.EXPLOSION_EMITTER, center.x, center.y, center.z, 1, 0, 0, 0, 0);
+        p.serverLevel().sendParticles(VibeMode.ENERGY, center.x, center.y, center.z, 24, 1.6, 1.6, 1.6, 0);
         p.serverLevel().playSound(null, pos, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS, 1.5f, 0.8f);
         return destroy(p, blocks);
     }
@@ -138,7 +137,7 @@ public final class Superman {
         target.hurt(p.damageSources().playerAttack(p), 12);
         target.setDeltaMovement(direction.x * 3, Math.max(direction.y * 3, 0) + 0.8, direction.z * 3);
         target.hurtMarked = true;
-        p.serverLevel().sendParticles(ParticleTypes.EXPLOSION, target.getX(), target.getY(0.5), target.getZ(), 1, 0, 0, 0, 0);
+        p.serverLevel().sendParticles(VibeMode.ENERGY, target.getX(), target.getY(0.5), target.getZ(), 10, 0.3, 0.5, 0.3, 0);
         p.serverLevel().playSound(null, target.blockPosition(), SoundEvents.MACE_SMASH_AIR, SoundSource.PLAYERS, 1, 0.9f);
     }
 

@@ -52,8 +52,7 @@ abstract class VibeScreen extends Screen {
     /** Text fields are drawn without vanilla's border; this is ours. */
     private void drawFields(GuiGraphics g) {
         for (var c : children()) if (c instanceof EditBox b && b.visible) {
-            Style.round(g, b.getX() - 5, b.getY() - 5, b.getWidth() + 10, 18, b.isFocused() ? Style.BLUE : Style.EDGE);
-            Style.round(g, b.getX() - 4, b.getY() - 4, b.getWidth() + 8, 16, 0xFF0A1020);
+            Style.box(g, b.getX() - 5, b.getY() - 5, b.getWidth() + 10, 18, Style.SURFACE, b.isFocused() ? Style.BLUE : Style.LINE);
         }
     }
 
@@ -91,18 +90,18 @@ abstract class VibeScreen extends Screen {
     @Override
     public void renderBackground(GuiGraphics g, int mx, int my, float partial) {
         if (minecraft.level == null) super.renderBackground(g, mx, my, partial);
-        else g.fill(0, 0, width, height, 0x70030610);
+        else g.fill(0, 0, width, height, 0xA0050608);
         Style.panel(g, left, top, w, h);
-        g.fill(left + 1, top + 1, left + w - 1, top + 24, 0x60142038);
-        g.drawString(font, busy ? Style.spinner() : "◆", left + 9, top + 8, Style.BLUE, false);
-        g.drawString(font, title, left + 22, top + 8, Style.TEXT, false);
-        Style.energyLine(g, left, top + 24, w);
+        Style.triad(g, left + 10, top + 11, busy);
+        g.drawString(font, title, left + 26, top + 8, Style.TEXT, false);
+        Style.divider(g, left, top + 24, w);
+        if (busy) Style.bar(g, left, top + 24, w, -1);
         drawFields(g);
         paint(g, mx, my);
         if (!message.getString().isEmpty()) {
             var rows = font.split(message, w - 24);
             int n = Math.min(rows.size(), 4), y = top + h - 6 - n * 10;
-            Style.round(g, left + 6, y - 4, w - 12, n * 10 + 6, Style.RAISED);
+            Style.box(g, left + 6, y - 4, w - 12, n * 10 + 6, Style.RAISED, Style.LINE_STRONG);
             for (int i = 0; i < n; i++) g.drawString(font, rows.get(i), left + 12, y + i * 10, Style.TEXT, false);
         }
     }

@@ -55,8 +55,8 @@ public final class BuildOverlay {
         pose.translate(-cam.x, -cam.y, -cam.z);
         VertexConsumer lines = buffers.getBuffer(RenderType.lines());
         float pulse = 0.65f + 0.35f * Mth.sin(now / 300f);
-        if (selection != null) LevelRenderer.renderLineBox(pose, lines, box(selection.min(), selection.max()).inflate(0.02), 1, 0.08f, 0.58f, pulse);
-        if (site != null && !site.min().equals(site.max())) LevelRenderer.renderLineBox(pose, lines, box(site.min(), site.max()).inflate(0.05), 0.24f, 0.88f, 0.76f, pulse);
+        if (selection != null) LevelRenderer.renderLineBox(pose, lines, box(selection.min(), selection.max()).inflate(0.02), 0.54f, 0.41f, 1, pulse);
+        if (site != null && !site.min().equals(site.max())) LevelRenderer.renderLineBox(pose, lines, box(site.min(), site.max()).inflate(0.05), 0.2f, 0.85f, 1, pulse);
         buffers.endBatch(RenderType.lines());
 
         if (site != null) {
@@ -106,10 +106,10 @@ public final class BuildOverlay {
         Minecraft mc = Minecraft.getInstance();
         String status = ClaudeChatScreen.status();
         if (status.isEmpty() || mc.screen instanceof ClaudeChatScreen || mc.options.hideGui) return;
-        int w = Math.max(150, mc.font.width(status) + 30), x = (g.guiWidth() - w) / 2, y = 6;
-        Style.panel(g, x, y, w, 24);
-        g.drawString(mc.font, Style.spinner(), x + 7, y + 6, Style.VIOLET, false);
-        g.drawString(mc.font, status, x + 19, y + 6, Style.TEXT, false);
-        Style.bar(g, x + 6, y + 18, w - 12, progress());
+        int w = Math.max(150, mc.font.width(status) + 34), x = (g.guiWidth() - w) / 2, y = 6;
+        Style.panel(g, x, y, w, 19);
+        Style.triad(g, x + 8, y + 9, true);
+        g.drawString(mc.font, status, x + 24, y + 6, Style.TEXT, false);
+        Style.bar(g, x, y + 19, w, progress());
     }
 }

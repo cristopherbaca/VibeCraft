@@ -60,7 +60,8 @@ public final class ClientGear {
     /** Both for the client demo. */
     public static String seen() { return ores.toString(); }
     public static net.minecraft.client.gui.screens.Screen screen(String name) {
-        return switch (name) { case "setup" -> new SetupScreen(); case "connections" -> new ConnectionsScreen(null); case "settings" -> new SettingsScreen(null); case "navigator" -> new NavigatorScreen(); default -> new GearScreen(null); };
+        return switch (name) { case "setup" -> new SetupScreen(); case "connections" -> new ConnectionsScreen(null); case "settings" -> new SettingsScreen(null); case "navigator" -> new NavigatorScreen(); case "chat" -> ClaudeChatScreen.sample(false); case "picker" -> ClaudeChatScreen.sample(true);
+            case "models" -> new ModelScreen(new SetupScreen(), java.util.stream.Stream.of("opus", "sonnet", "haiku").map(m -> new dev.vibecraft.ai.ModelInfo(m, m, new dev.vibecraft.ai.Capabilities())).toList(), "opus", m -> { }); default -> new GearScreen(null); };
     }
 
     private static KeyMapping key(String name, int code) { return new KeyMapping("key.vibecraft." + name, code, "VibeCraft"); }
@@ -130,16 +131,26 @@ public final class ClientGear {
         var font = mc.font;
         boolean active = VibeMode.isActive(p);
         int x = 6, y = 6;
-        g.fill(x - 2, y - 2, x - 1, y + 20 + ores.size() * 10, active ? Style.RED : Style.BLUE);
-        g.drawString(font, VibeScreen.text(active ? "hud.active" : VibeGear.wearsFullSet(p) ? "hud.ready" : "hud.partial"), x + 2, y, active ? Style.RED : Style.BLUE, true);
-        g.drawString(font, p.getBlockX() + " " + p.getBlockY() + " " + p.getBlockZ() + "  " + p.getDirection().getName().substring(0, 1).toUpperCase(java.util.Locale.ROOT), x + 2, y + 10, Style.TEXT, true);
+        // Three short lines at most: the state, what the item in the hand is set to, and where you are.
+        double speed = SupermanFlight.speed();
+        Style.dot(g, x, y + 3, active ? Style.CYAN : Style.FAINT);
+        String state = VibeScreen.text(active ? "hud.active" : VibeGear.wearsFullSet(p) ? "hud.ready" : "hud.partial").getString();
+        g.drawString(font, state + (speed > 0 ? "  " + Math.round(speed * 20) + " m/s" : p.getAbilities().flying ? "  " + VibeScreen.text("hud.flying").getString() : ""), x + 8, y, active ? Style.TEXT : Style.DIM, true);
+        var held = Abilities.of(p.getMainHandItem());
+        if (!held.isEmpty()) {
+            var a = held.getFirst();
+            String value = Abilities.get(p.getMainHandItem(), a.id());
+            y += 10;
+            g.drawString(font, value.equals("on") || value.equals("off") ? a.title().copy().append(": ").append(a.title(value)) : a.title(value), x + 8, y, Style.BLUE, true);
+        }
+        g.drawString(font, p.getBlockX() + " " + p.getBlockY() + " " + p.getBlockZ() + "  " + p.getDirection().getName().substring(0, 1).toUpperCase(java.util.Locale.ROOT), x + 8, y + 10, Style.DIM, true);
         for (int i = 0; i < ores.size(); i++) {
             Ore o = ores.get(i);
             int dy = o.at.getY() - p.getBlockY();
             // An arrow relative to where the player looks.
             double turn = Mth.wrapDegrees(Math.toDegrees(Math.atan2(o.at.getZ() + 0.5 - p.getZ(), o.at.getX() + 0.5 - p.getX())) - 90 - p.getYRot());
             String arrow = "↑↗→↘↓↙←↖".substring(Math.floorMod((int) Math.round(turn / 45), 8)).substring(0, 1);
-            g.drawString(font, Component.literal(arrow + " ").append(o.name).append(" " + (int) o.distance + " m" + (dy == 0 ? "" : dy > 0 ? " ▲" + dy : " ▼" + -dy)), x + 2, y + 20 + i * 10, Style.VIOLET, true);
+            g.drawString(font, Component.literal(arrow + " ").append(o.name).append(" " + (int) o.distance + " m" + (dy == 0 ? "" : dy > 0 ? " ▲" + dy : " ▼" + -dy)), x + 8, y + 20 + i * 10, Style.DIM, true);
         }
     }
 

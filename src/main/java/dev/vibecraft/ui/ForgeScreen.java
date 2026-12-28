@@ -28,9 +28,9 @@ final class ForgeScreen extends AbstractContainerScreen<VibeForge.Menu> {
     @Override protected void init() {
         super.init();
         recipes = VibeForge.recipes(minecraft.level);
-        addRenderableWidget(new Style.Button(leftPos + 116, topPos + 94, 110, 16, Style.GREEN, () -> VibeScreen.text("forge.make"), () -> { if (selected < recipes.size()) press(selected); }));
-        addRenderableWidget(new Style.Button(leftPos + 116, topPos + 116, 84, 16, Style.RED, this::upgrade, () -> press(VibeForge.UPGRADE)));
-        addRenderableWidget(new Style.Button(leftPos + 202, topPos + 2, 26, 11, Style.VIOLET, () -> Component.literal("⚙"), () -> minecraft.setScreen(new GearScreen(null))));
+        addRenderableWidget(new Style.Button(leftPos + 116, topPos + 94, 110, 16, Style.BLUE, () -> VibeScreen.text("forge.make"), () -> { if (selected < recipes.size()) press(selected); }));
+        addRenderableWidget(new Style.Button(leftPos + 116, topPos + 116, 84, 16, Style.QUIET, this::upgrade, () -> press(VibeForge.UPGRADE)));
+        addRenderableWidget(new Style.Button(leftPos + 202, topPos + 2, 26, 11, Style.QUIET, () -> Component.literal("⚙"), () -> minecraft.setScreen(new GearScreen(null))));
     }
 
     private void press(int id) { minecraft.gameMode.handleInventoryButtonClick(menu.containerId, id); }
@@ -64,8 +64,8 @@ final class ForgeScreen extends AbstractContainerScreen<VibeForge.Menu> {
         for (int i = first * COLUMNS; i < Math.min(recipes.size(), (first + ROWS) * COLUMNS); i++) {
             int x = leftPos + 8 + i % COLUMNS * 20, y = topPos + 20 + (i / COLUMNS - first) * 20;
             var r = recipes.get(i).value();
-            Style.round(g, x, y, 19, 19, i == selected ? Style.BLUE : r.affordable(inv) ? 0xFF1F6B58 : Style.EDGE);
-            g.fill(x + 1, y + 1, x + 18, y + 18, Style.RAISED);
+            Style.round(g, x, y, 19, 19, i == selected ? Style.BLUE : r.affordable(inv) ? Style.mix(Style.LINE, Style.GREEN, 0.6f) : Style.LINE);
+            g.fill(x + 1, y + 1, x + 18, y + 18, Style.SLOT);
             g.renderItem(r.result(), x + 1, y + 1);
         }
         if (selected >= recipes.size()) return;

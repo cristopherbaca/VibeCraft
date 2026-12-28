@@ -30,19 +30,19 @@ final class NavigatorScreen extends VibeScreen {
         String typed = name == null ? "" : name.getValue();
         name = field(x, y, width - 84, "navigator.name", typed, 32);
         name.setHint(text("navigator.name"));
-        button(x + width - 78, y, 78, Style.GREEN, () -> text("navigator.add"), () -> { send("add", 0, name.getValue()); name.setValue(""); });
+        button(x + width - 78, y, 78, Style.QUIET, () -> text("navigator.add"), () -> { send("add", 0, name.getValue()); name.setValue(""); });
         first = Math.clamp(first, 0, Math.max(0, shown.points().size() - ROWS));
         for (int r = 0; r < ROWS && first + r < shown.points().size(); r++) {
             int i = first + r, ry = y + 26 + r * 20;
-            button(x + width - 126, ry, 50, i == shown.selected() ? Style.VIOLET : Style.BLUE, () -> text(i == places().selected() ? "navigator.shown" : "navigator.show"), () -> send("select", i, ""));
-            button(x + width - 74, ry, 52, Style.BLUE, () -> text("navigator.go"), () -> { send("go", i, ""); onClose(); });
+            button(x + width - 126, ry, 50, i == shown.selected() ? Style.QUIET : Style.QUIET, () -> text(i == places().selected() ? "navigator.shown" : "navigator.show"), () -> send("select", i, ""));
+            button(x + width - 74, ry, 52, Style.QUIET, () -> text("navigator.go"), () -> { send("go", i, ""); onClose(); });
             button(x + width - 20, ry, 20, Style.RED, () -> Component.literal("×"), () -> send("remove", i, ""));
         }
         int by = top + h - 26, bw = (width - 12) / 4;
-        button(x, by, bw, Style.VIOLET, () -> text("navigator.back"), () -> { send("back", 0, ""); onClose(); }).active = shown.back().isPresent();
-        button(x + bw + 4, by, bw, Style.VIOLET, () -> text("navigator.death"), () -> { send("death", 0, ""); onClose(); });
-        button(x + 2 * (bw + 4), by, bw, Style.BLUE, () -> Component.translatable("structure.vibecraft." + Navigator.STRUCTURES.get(structure)), () -> structure = (structure + 1) % Navigator.STRUCTURES.size());
-        button(x + 3 * (bw + 4), by, width - 3 * (bw + 4), Style.GREEN, () -> text("navigator.find"), () -> { send("find", 0, Navigator.STRUCTURES.get(structure)); message = text("navigator.searching"); });
+        button(x, by, bw, Style.QUIET, () -> text("navigator.back"), () -> { send("back", 0, ""); onClose(); }).active = shown.back().isPresent();
+        button(x + bw + 4, by, bw, Style.QUIET, () -> text("navigator.death"), () -> { send("death", 0, ""); onClose(); });
+        button(x + 2 * (bw + 4), by, bw, Style.QUIET, () -> Component.translatable("structure.vibecraft." + Navigator.STRUCTURES.get(structure)), () -> structure = (structure + 1) % Navigator.STRUCTURES.size());
+        button(x + 3 * (bw + 4), by, width - 3 * (bw + 4), Style.BLUE, () -> text("navigator.find"), () -> { send("find", 0, Navigator.STRUCTURES.get(structure)); message = text("navigator.searching"); });
     }
 
     /** The compass changes on the server; show it as soon as it arrives. */

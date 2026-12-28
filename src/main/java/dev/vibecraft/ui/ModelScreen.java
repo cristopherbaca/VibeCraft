@@ -77,13 +77,13 @@ final class ModelScreen extends VibeScreen {
             ModelInfo m = list.get(i);
             int y = listTop() + (i - scroll) * ROW;
             boolean on = m.id().equals(selected);
-            Style.round(g, left + 10, y, w - 20, ROW - 2, i == hover ? Style.mix(Style.RAISED, Style.BLUE, 0.25f) : on ? Style.MINE : Style.RAISED);
+            Style.round(g, left + 10, y, w - 20, ROW - 2, i == hover ? Style.mix(Style.RAISED, Style.BLUE, 0.25f) : on ? Style.SELECTED : Style.RAISED);
             String facts = m.capabilities().contextTokens == null && m.capabilities().tools == null ? "" : m.capabilities().describe().replace("tools: claimed, not tested", "✦").replace("tools: not tested, ", "");
             facts = facts.equals("tools: not tested") ? "" : facts;
             int fw = font.width(facts);
             g.drawString(font, fit(m.name().equals(m.id()) ? m.id() : m.name(), w - 40 - fw), left + 16, y + 5, on ? Style.BLUE : Style.TEXT, false);
             g.drawString(font, facts, left + w - 16 - fw, y + 5, Style.DIM, false);
         }
-        if (list.isEmpty()) g.drawCenteredString(font, text("model.none"), left + w / 2, listTop() + 20, Style.DIM);
+        if (list.isEmpty()) Style.center(g, text("model.none"), left + w / 2, listTop() + 20, Style.DIM);
     }
 }

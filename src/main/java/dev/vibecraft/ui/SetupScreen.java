@@ -59,7 +59,7 @@ public final class SetupScreen extends VibeScreen {
         int bw = (width - 6) / 2;
         for (int i = 0; i < list.size(); i++) {
             AiProvider p = list.get(i);
-            addRenderableWidget(new Style.Button(x + i % 2 * (bw + 6), y + 32 + i / 2 * 27, bw, 23, Style.BLUE, () -> Component.literal(p.title()), () -> choose(p)));
+            addRenderableWidget(new Style.Button(x + i % 2 * (bw + 6), y + 32 + i / 2 * 27, bw, 23, Style.QUIET, () -> Component.literal(p.title()), () -> choose(p)));
         }
         if (searched) return;
         searched = true;
@@ -107,10 +107,10 @@ public final class SetupScreen extends VibeScreen {
         }
         EditBox model = field(x + 70, at, width - 70 - 84, "setup.model", c.model, 200);
         model.setResponder(s -> c.model = s.strip());
-        button(x + width - 80, at, 80, Style.VIOLET, () -> text("setup.choose_model"), this::chooseModel);
+        button(x + width - 80, at, 80, Style.QUIET, () -> text("setup.choose_model"), this::chooseModel);
         at += 26;
         int bw = (width - 6) / 2;
-        button(x, at, bw, Style.VIOLET, () -> text("back"), () -> { if (existing) onClose(); else go(Step.PROVIDER); });
+        button(x, at, bw, Style.QUIET, () -> text("back"), () -> { if (existing) onClose(); else go(Step.PROVIDER); });
         button(x + bw + 6, at, bw, Style.BLUE, () -> text("setup.test"), this::runTest);
     }
 
@@ -141,11 +141,11 @@ public final class SetupScreen extends VibeScreen {
 
     private void test(int x, int y, int width) {
         int bw = (width - 6) / 2, at = y + 140;
-        button(x, at, bw, Style.VIOLET, () -> text("back"), () -> { if (!busy) go(Step.ACCESS); });
+        button(x, at, bw, Style.QUIET, () -> text("back"), () -> { if (!busy) go(Step.ACCESS); });
         Connections.Test r = result;
         if (r == null) return;
         button(x + bw + 6, at, bw, Style.BLUE, () -> text(r.ok() ? all.isEmpty() || existing ? "setup.save" : "setup.save_use" : "setup.again"), () -> { if (r.ok()) save(true); else runTest(); });
-        if (!existing && !all.isEmpty() || !r.ok()) button(x + bw + 6, at + 21, bw, Style.VIOLET, () -> text("setup.save_only"), () -> save(false));
+        if (!existing && !all.isEmpty() || !r.ok()) button(x + bw + 6, at + 21, bw, Style.QUIET, () -> text("setup.save_only"), () -> save(false));
     }
 
     private void save(boolean use) {
@@ -169,8 +169,8 @@ public final class SetupScreen extends VibeScreen {
         int x = left + 10, y = top + 30, width = w - 20;
         switch (step) {
             case PROVIDER -> {
-                g.drawCenteredString(font, text("setup.subtitle"), left + w / 2, y + 2, Style.BLUE);
-                g.drawCenteredString(font, text("setup.choose"), left + w / 2, y + 16, Style.DIM);
+                Style.center(g, text("setup.subtitle"), left + w / 2, y + 2, Style.TEXT);
+                Style.center(g, text("setup.choose"), left + w / 2, y + 16, Style.DIM);
             }
             case ACCESS -> {
                 Style.icon(g, c.provider, x + 2, y + 2, Style.BLUE);
@@ -182,7 +182,7 @@ public final class SetupScreen extends VibeScreen {
                 g.drawString(font, fit(c.title(), width - 20), x + 18, y + 3, Style.TEXT, false);
                 int at = y + 22;
                 if (r == null) { wrap(g, text("setup.testing"), x, at, width, Style.DIM); return; }
-                at = wrap(g, Component.literal((r.ok() ? "✔ " : "✘ ") + r.message()), x, at, width, r.ok() ? Style.GREEN : Style.RED) + 4;
+                at = wrap(g, Component.literal((r.ok() ? "" : "") + r.message()), x, at, width, r.ok() ? Style.GREEN : Style.RED) + 4;
                 if (r.ok()) at = wrap(g, Component.literal(r.capabilities().describe()), x, at, width, Style.TEXT) + 4;
                 if (r.ok() && !key.isBlank()) wrap(g, Component.literal(CredentialStore.place()), x, at, width, Style.DIM);
             }
@@ -198,8 +198,8 @@ public final class SetupScreen extends VibeScreen {
             for (var child : children()) if (child instanceof Style.Button b && b.getHeight() == 23) {
                 AiProvider p = Providers.all().stream().filter(q -> q.title().equals(b.getMessage().getString())).findFirst().orElse(null);
                 if (p == null) continue;
-                Style.icon(g, p.id(), b.getX() + 8, b.getY() + 7, Style.BLUE);
-                if (found.contains(p.id())) g.drawString(font, "●", b.getRight() - 12, b.getY() + 7, Style.GREEN, false);
+                Style.icon(g, p.id(), b.getX() + 8, b.getY() + 7, b.isHoveredOrFocused() ? Style.TEXT : Style.DIM);
+                if (found.contains(p.id())) Style.dot(g, b.getRight() - 9, b.getY() + b.getHeight() / 2 - 1, Style.GREEN);
                 if (b.isHoveredOrFocused()) hover = p;
             }
             Component info = hover != null ? Component.translatableWithFallback("gui.vibecraft.about." + hover.id(), hover.about()) : text(found.isEmpty() ? "setup.hover" : "setup.found");

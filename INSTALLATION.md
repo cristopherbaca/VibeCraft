@@ -14,7 +14,7 @@ Press **K**. The setup asks for a provider, how to reach it, and a model, and te
 | Claude, OpenAI, Gemini | An API key from the provider's own console. **API use is billed separately.** A ChatGPT, Claude or Google AI subscription does not include it unless the provider says so. |
 | Ollama, LM Studio | The program running on your computer with a model that can use tools. No key, no cost. VibeCraft finds it by itself. |
 | Custom API | The address of any OpenAI-compatible service, its key if it has one, and extra headers if it needs them |
-| Claude Code | The `claude` program installed and signed in. VibeCraft starts it and never sees your login; your plan's limits apply. |
+| Claude Code | The `claude` program installed and signed in. Connected by itself when nothing else was set up. VibeCraft starts it and never sees your login; your plan's limits apply. |
 
 Models are read from the provider, so new ones appear by themselves. Models that cannot call tools can still build: VibeCraft then asks for the calls as text and checks them the same way, but small models make more mistakes.
 

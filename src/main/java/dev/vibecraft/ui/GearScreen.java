@@ -31,13 +31,13 @@ final class GearScreen extends VibeScreen {
     @Override protected void build(int x, int y, int width) {
         for (int n = 0; n < slots.size(); n++) {
             int s = slots.get(n);
-            addRenderableWidget(new Style.Button(x + n % 3 * 22, y + n / 3 * 22, 20, 20, s == slot ? Style.VIOLET : Style.BLUE, Component::empty, () -> { slot = s; refresh(); }));
+            addRenderableWidget(new Style.Button(x + n % 3 * 22, y + n / 3 * 22, 20, 20, s == slot ? Style.BLUE : Style.QUIET, Component::empty, () -> { slot = s; refresh(); }));
         }
         var all = Abilities.of(stack());
         int rx = x + 76, rw = width - 76, column = (rw - 6) / 2;
         for (int n = 0; n < all.size(); n++) {
             var a = all.get(n);
-            button(rx + n % 2 * (column + 6), y + 104 + n / 2 * 21, column, Style.BLUE, () -> {
+            button(rx + n % 2 * (column + 6), y + 104 + n / 2 * 21, column, Style.QUIET, () -> {
                 String v = Abilities.get(stack(), a.id());
                 return a.title().copy().append(": ").append(a.title(v));
             }, () -> PacketDistributor.sendToServer(new Abilities.Change(slot, a.id(), "")));
@@ -52,6 +52,7 @@ final class GearScreen extends VibeScreen {
         g.pose().pushPose();
         g.pose().translate(rx, y, 0);
         g.pose().scale(2, 2, 1);
+        Style.round(g, -1, -1, 18, 18, Style.SLOT);
         g.renderItem(s, 0, 0);
         g.pose().popPose();
         g.drawString(font, fit(s.getHoverName().getString(), rw - 40), rx + 40, y + 4, Style.TEXT, false);
@@ -61,6 +62,7 @@ final class GearScreen extends VibeScreen {
 
     @Override public void render(GuiGraphics g, int mx, int my, float partial) {
         super.render(g, mx, my, partial);
+        for (int n = 0; n < slots.size(); n++) g.fill(left + 11 + n % 3 * 22, top + 31 + n / 3 * 22, left + 29 + n % 3 * 22, top + 49 + n / 3 * 22, Style.SLOT);
         for (int n = 0; n < slots.size(); n++) g.renderItem(minecraft.player.getInventory().getItem(slots.get(n)), left + 12 + n % 3 * 22, top + 32 + n / 3 * 22);
     }
 }

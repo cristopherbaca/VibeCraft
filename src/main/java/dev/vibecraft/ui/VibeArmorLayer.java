@@ -23,11 +23,14 @@ import dev.vibecraft.item.Abilities;
 import dev.vibecraft.item.VibeMode;
 import net.minecraft.world.item.ItemStack;
 
-/** What glows on the Vibe Armor: blue circuits, the visor, and plasma that turns red in Vibe Mode. */
+/** The light on the Vibe Armor: seams, core, visor and status lights, and a field that runs over it when Vibe Mode starts. */
 final class VibeArmorLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> {
-    private static final RenderType GLOW_1 = RenderType.eyes(texture("glow_1")), GLOW_2 = RenderType.eyes(texture("glow_2")), PLASMA_1 = RenderType.eyes(texture("plasma_1")), PLASMA_2 = RenderType.eyes(texture("plasma_2")), EYES = RenderType.eyes(texture("glow_eyes"));
+    private static final RenderType GLOW_1 = RenderType.eyes(texture("glow_1")), GLOW_2 = RenderType.eyes(texture("glow_2")), PLASMA_1 = RenderType.eyes(texture("plasma_1")), PLASMA_2 = RenderType.eyes(texture("plasma_2")), EYES = RenderType.eyes(texture("glow_eyes")), EYES_2 = RenderType.eyes(texture("glow_eyes_2"));
 
-    private final HumanoidArmorModel<AbstractClientPlayer> outer = VibeArmorModel.create(true, 0.04f), inner = VibeArmorModel.create(false, 0.04f);
+    private final HumanoidArmorModel<AbstractClientPlayer> outer = VibeArmorModel.create(true, 0.04f), inner = VibeArmorModel.create(false, 0.04f), field = VibeArmorModel.create(true, 0.35f);
+    private static final ResourceLocation FIELD = texture("field");
+    /** When Vibe Mode started, in the player's age; not a number while it is off. */
+    private static final java.util.Map<AbstractClientPlayer, Float> STARTED = new java.util.WeakHashMap<>();
 
     private VibeArmorLayer(RenderLayerParent<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> parent) { super(parent); }
 
@@ -47,12 +50,15 @@ final class VibeArmorLayer extends RenderLayer<AbstractClientPlayer, PlayerModel
     public void render(PoseStack pose, MultiBufferSource buffers, int light, AbstractClientPlayer p, float limbSwing, float limbSwingAmount, float partial, float age, float yaw, float pitch) {
         if (p.isInvisible()) return;
         boolean active = VibeMode.isActive(p), head = p.getItemBySlot(EquipmentSlot.HEAD).is(VibeGear.HELMET), chest = p.getItemBySlot(EquipmentSlot.CHEST).is(VibeGear.CHESTPLATE), feet = p.getItemBySlot(EquipmentSlot.FEET).is(VibeGear.BOOTS);
-        int circuits = Style.mix(energy(p), Style.VIOLET, 0.25f + 0.25f * Mth.sin(age * 0.06f));
-        // At rest the plasma breathes slowly in the circuits' color. In Vibe Mode it burns red and beats fast.
-        int plasma = active ? Style.mix(0xFF7A1020, 0xFFFF4058, 0.6f + 0.4f * Mth.sin(age * 0.35f)) : Style.mix(0xFF081420, energy(p), 0.45f + 0.2f * Mth.sin(age * 0.05f));
+        // Dim at rest, brighter in Vibe Mode and at speed, and for two seconds after it starts.
+        float start = STARTED.compute(p, (k, old) -> !active ? Float.NaN : old == null ? -1000 : old.isNaN() ? age : old);
+        float flash = active ? Mth.clamp(1 - (age - start) / 40, 0, 1) : 0, level = Math.min(1, (active ? 0.62f : 0.34f) + 0.38f * Math.max(flash, SupermanFlight.lean(p, partial)));
+        int circuits = Style.mix(0xFF000000, energy(p), level), plasma = Style.mix(0xFF000000, Style.mix(energy(p), active ? Style.CYAN : energy(p), 0.6f), Math.min(1, level + 0.12f + 0.06f * Mth.sin(age * 0.08f)));
+        int visor = Style.mix(0xFF000000, 0xFFFFFFFF, 0.3f + 0.7f * level);
         if (p.getItemBySlot(EquipmentSlot.LEGS).is(VibeGear.LEGGINGS)) {
             lines(pose, buffers.getBuffer(GLOW_2), circuits, inner, inner.body, inner.leftLeg, inner.rightLeg);
             lines(pose, buffers.getBuffer(PLASMA_2), plasma, inner, inner.body);
+            lines(pose, buffers.getBuffer(EYES_2), visor, inner, inner.body);
         }
         for (boolean hot : new boolean[]{false, true}) {
             VertexConsumer out = buffers.getBuffer(hot ? PLASMA_1 : GLOW_1);
@@ -61,7 +67,8 @@ final class VibeArmorLayer extends RenderLayer<AbstractClientPlayer, PlayerModel
             if (chest) lines(pose, out, color, outer, outer.body, outer.leftArm, outer.rightArm);
             if (head) lines(pose, out, color, outer, outer.head);
         }
-        if (head) lines(pose, buffers.getBuffer(EYES), -1, outer, outer.head);
+        if (head) lines(pose, buffers.getBuffer(EYES), visor, outer, outer.head);
+        if (flash > 0) lines(pose, buffers.getBuffer(RenderType.energySwirl(FIELD, 0, age * 0.01f % 1)), Style.mix(0xFF000000, energy(p), flash * 0.45f), field, field.head, field.body, field.leftArm, field.rightArm, field.leftLeg, field.rightLeg);
     }
 
     private void lines(PoseStack pose, VertexConsumer out, int color, HumanoidArmorModel<AbstractClientPlayer> model, ModelPart... parts) {

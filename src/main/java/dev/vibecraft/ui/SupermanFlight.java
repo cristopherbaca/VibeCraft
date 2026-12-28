@@ -5,7 +5,6 @@ import dev.vibecraft.item.Superman;
 import dev.vibecraft.item.VibeGear;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Block;
@@ -24,7 +23,7 @@ import java.util.Map;
 
 /** Client side of the Superman flight: speed, direction, and how flying players look. */
 public final class SupermanFlight {
-    private static final double START = 0.6, PER_TICK = 0.12, UNLOADED = 0.8;
+    private static final double START = 1.2, PER_TICK = 0.3, UNLOADED = 1.5;
     /** How far each player leans into the flying pose: before and after the last tick, 0 to 1. */
     private static final Map<Integer, float[]> LEAN = new HashMap<>();
     private static double speed;
@@ -51,11 +50,9 @@ public final class SupermanFlight {
             p.setDeltaMovement(p.getDeltaMovement().scale(0.5));
             return;
         }
-        if (speed == 0) p.playSound(SoundEvents.FIREWORK_ROCKET_LAUNCH, 1, 0.7f);
         Vec3 look = p.getLookAngle();
-        double top = loaded(p, look.scale(32)) ? Superman.TOP_SPEED : UNLOADED, before = speed;
+        double top = loaded(p, look.scale(48)) ? Superman.TOP_SPEED : UNLOADED;
         speed = speed > top ? Math.max(top, speed - 0.6) : Math.min(top, Math.max(START, speed + PER_TICK));
-        if (before < Superman.TOP_SPEED && speed == Superman.TOP_SPEED) p.playSound(SoundEvents.WARDEN_SONIC_BOOM, 0.5f, 1.5f);
         Vec3 motion = look.scale(speed);
         var blocks = Superman.path(p, motion);
         // Clear our own copy now, or we would bump into blocks the server is about to remove.

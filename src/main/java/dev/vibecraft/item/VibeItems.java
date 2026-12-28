@@ -38,10 +38,10 @@ import java.util.List;
 public final class VibeItems {
     private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(dev.vibecraft.mod.VibeCraft.MOD_ID);
 
-    public static final DeferredItem<Item> CORE = VibeGear.ITEMS.register("vibe_core", () -> new Item(new Item.Properties().rarity(Rarity.EPIC).fireResistant()));
+    public static final DeferredItem<Item> CORE = VibeGear.ITEMS.register("vibe_core", () -> new Item(new Item.Properties().rarity(Rarity.RARE).fireResistant()));
     public static final DeferredItem<Item> INGOT = VibeGear.ITEMS.register("vibe_ingot", () -> new Item(new Item.Properties().rarity(Rarity.RARE).fireResistant()));
     public static final DeferredItem<Item> SHARD = material("vibe_shard", Rarity.UNCOMMON), CRYSTAL = material("vibe_crystal", Rarity.RARE), ALLOY = material("vibe_alloy", Rarity.RARE),
-            CELL = material("vibe_energy_cell", Rarity.RARE), ESSENCE = material("vibe_essence", Rarity.RARE), ENERGY_CORE = material("vibe_energy_core", Rarity.EPIC);
+            CELL = material("vibe_energy_cell", Rarity.RARE), ESSENCE = material("vibe_essence", Rarity.RARE), ENERGY_CORE = material("vibe_energy_core", Rarity.RARE);
     private static DeferredItem<Item> material(String name, Rarity rarity) { return VibeGear.ITEMS.register(name, () -> new Item(new Item.Properties().rarity(rarity).fireResistant())); }
     public static final DeferredBlock<Block> BLOCK = BLOCKS.register("vibe_block", () -> new Block(BlockBehaviour.Properties.of().strength(5, 1200).requiresCorrectToolForDrops().sound(SoundType.NETHERITE_BLOCK).lightLevel(s -> 12)));
     public static final DeferredItem<BlockItem> BLOCK_ITEM = VibeGear.ITEMS.register("vibe_block", () -> new BlockItem(BLOCK.get(), new Item.Properties().rarity(Rarity.RARE).fireResistant()));
