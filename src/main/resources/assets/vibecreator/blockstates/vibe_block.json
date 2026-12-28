@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "vibecreator:block/vibe_block"
+    }
+  }
+}

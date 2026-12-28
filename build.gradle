@@ -84,7 +84,7 @@ neoForge {
     runs {
         client {
             client()
-            if (project.hasProperty('demo')) systemProperty 'vibebuilding.demo', project.property('demo').toString()
+            if (project.hasProperty('demo')) systemProperty 'vibecreator.demo', project.property('demo').toString()
         }
         server {
             server()
@@ -92,7 +92,7 @@ neoForge {
         }
         gameTestServer {
             type = 'gameTestServer'
-            if (project.hasProperty('live')) systemProperty 'vibebuilding.live', 'true'
+            if (project.hasProperty('live')) systemProperty 'vibecreator.live', 'true'
             systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
             gameDirectory = project.file("run/gametest-${modSet}")
         }

@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "OOO",
+    "OCO",
+    "OOO"
+  ],
+  "key": {
+    "O": {
+      "item": "minecraft:crying_obsidian"
+    },
+    "C": {
+      "item": "vibecreator:vibe_core"
+    }
+  },
+  "result": {
+    "id": "vibecreator:vibe_ingot",
+    "count": 8
+  }
+}

@@ -12,7 +12,7 @@ Needs an internet connection for the first build; Gradle downloads Java 21 itsel
 ./gradlew runGameTestServer -Pmods=none -Plive   # real AI request through your own Claude Code
 ```
 
-`./gradlew runClient -Pdemo="Build a cottage"` plays through the armor, the creative tab and a real AI build, and saves screenshots in `run/screenshots`. It uses your plan.
+`./gradlew runClient -Pdemo="Build a cottage"` plays through the armor, the creative tab and a real AI build, and saves screenshots in `run/screenshots`. It uses your plan. With an empty `-Pdemo=` it plays the Superman flight instead, without AI: two walls and a dive through solid stone.
 
 `-Pmods` is `none`, `create`, `aeronautics` (default) or `all`. Central Kitchen is left out of GameTests because its own test classes need another mod.
 

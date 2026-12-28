@@ -4,7 +4,7 @@ Guides teach the AI how a kind of build works. It sees the short descriptions, a
 
 ## Add your own
 
-Save a `.md` file in `config/vibebuilding/skills/` and reopen the world. No code needed. A file with the id of a built-in guide replaces it.
+Save a `.md` file in `config/vibecreator/skills/` and reopen the world. No code needed. A file with the id of a built-in guide replaces it.
 
 ```
 ---

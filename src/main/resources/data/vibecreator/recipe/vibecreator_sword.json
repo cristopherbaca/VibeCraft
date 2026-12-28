@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "I",
+    "I",
+    "B"
+  ],
+  "key": {
+    "I": {
+      "item": "vibecreator:vibe_ingot"
+    },
+    "B": {
+      "item": "minecraft:breeze_rod"
+    }
+  },
+  "result": {
+    "id": "vibecreator:vibecreator_sword",
+    "count": 1
+  }
+}

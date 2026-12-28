@@ -1,0 +1,41 @@
+{
+  "display": {
+    "icon": {
+      "id": "vibecreator:vibe_core"
+    },
+    "title": {
+      "translate": "advancement.vibecreator.core"
+    },
+    "description": {
+      "translate": "advancement.vibecreator.core.desc"
+    },
+    "frame": "goal"
+  },
+  "criteria": {
+    "has_0": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:nether_star"
+          }
+        ]
+      }
+    }
+  },
+  "parent": "vibecreator:root",
+  "rewards": {
+    "recipes": [
+      "vibecreator:vibe_core",
+      "vibecreator:vibe_ingot",
+      "vibecreator:vibe_block",
+      "vibecreator:vibe_ingot_from_block",
+      "vibecreator:vibecreator_helmet",
+      "vibecreator:vibecreator_chestplate",
+      "vibecreator:vibecreator_leggings",
+      "vibecreator:vibecreator_boots",
+      "vibecreator:vibecreator_sword",
+      "vibecreator:vibecreator_pickaxe"
+    ]
+  }
+}
