@@ -10,5 +10,8 @@ public interface ToolRunner {
     /** Entries of {name, description, input_schema}. Must be identical for the whole task. */
     JsonArray definitions();
 
+    /** Extra facts for MCP clients: title, readOnlyHint and the like. Null when there are none. */
+    default JsonObject annotations(String name) { return null; }
+
     Result run(String name, JsonObject input);
 }

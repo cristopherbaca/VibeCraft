@@ -8,7 +8,9 @@ import dev.vibecraft.agent.AgentTask;
 import dev.vibecraft.tool.Json;
 import dev.vibecraft.tool.Schema;
 import dev.vibecraft.tool.ToolException;
-import dev.vibecraft.tool.ToolRegistry;
+import dev.vibecraft.action.Action.Trait;
+import dev.vibecraft.action.ActionRegistry;
+import dev.vibecraft.action.Permission;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -46,14 +48,15 @@ public final class WorldTools {
 
     private WorldTools() {}
 
-    public static void register(ToolRegistry tools) {
-        tools.add("get_player_context", "The player's position when they made the request, which way they face, the dimension, and the building limits.",
+    public static void register(ActionRegistry actions) {
+        ActionRegistry.Group read = actions.in("world", Permission.READ); ActionRegistry.Group build = actions.in("world", Permission.BUILD);
+        read.add("get_player_context", "The player's position when they made the request, which way they face, the dimension, and the building limits.",
                 Schema.object(), (t, a) -> context(t));
-        tools.add("survey_terrain", "Ground height map around a point: highest solid Y per sampled column, plus the surface blocks. Use it to choose a site.",
+        read.add("survey_terrain", "Ground height map around a point: highest solid Y per sampled column, plus the surface blocks. Use it to choose a site.",
                 Schema.object().req("center", Schema.pos(), "y is ignored").req("radius", Schema.integer(1, 256), ""), WorldTools::survey);
-        tools.add("inspect_region", "Reads the blocks in a box as text layers from bottom to top. Rows go north to south (z), columns west to east (x). '.' is air. Max " + MAX_READ + " blocks, or " + 8 * MAX_READ + " with summary_only.",
+        read.add("inspect_region", "Reads the blocks in a box as text layers from bottom to top. Rows go north to south (z), columns west to east (x). '.' is air. Max " + MAX_READ + " blocks, or " + 8 * MAX_READ + " with summary_only.",
                 box().opt("summary_only", Schema.bool(), "Only count blocks"), WorldTools::inspect);
-        tools.add("get_block_entity", "Saved data of the block entity at a position (inventory, settings, speed...).",
+        read.add("get_block_entity", "Saved data of the block entity at a position (inventory, settings, speed...).",
                 Schema.object().req("pos", Schema.pos(), ""), (t, a) -> {
                     BlockPos p = Json.pos(a, "pos");
                     t.checkRead(p);
@@ -63,7 +66,7 @@ public final class WorldTools {
                         return Json.object("block", Builder.name(t.level.getBlockState(p)), "data", data.length() > 6000 ? data.substring(0, 6000) + "...(cut)" : data);
                     });
                 });
-        tools.add("place_blocks_batch", "Places individual blocks at absolute coordinates. Block format: namespace:id[prop=value,...]. Later entries win. Use minecraft:air to remove.",
+        build.add("place_blocks_batch", "Places individual blocks at absolute coordinates. Block format: namespace:id[prop=value,...]. Later entries win. Use minecraft:air to remove.",
                 Schema.object().req("blocks", Schema.array(Schema.object().req("block", Schema.string(), "").req("at", Schema.array(Schema.pos(), 4096), "Positions that all get this block").build(), 512), ""),
                 (t, a) -> {
                     Map<BlockPos, BlockState> plan = new LinkedHashMap<>();
@@ -72,21 +75,21 @@ public final class WorldTools {
                         for (JsonElement p : e.getAsJsonObject().getAsJsonArray("at")) plan.put(Json.pos(p), s);
                     }
                     return Builder.place(t, plan);
-                });
-        tools.add("fill_region", "Fills a box. Modes: solid; hollow (shell, inside becomes air); walls (4 sides only); frame (12 edges); ellipsoid and cylinder_x/y/z (fitted to the box, solid); "
+                }, Trait.NEEDS_PLAN, Trait.PREVIEW);
+        build.add("fill_region", "Fills a box. Modes: solid; hollow (shell, inside becomes air); walls (4 sides only); frame (12 edges); ellipsoid and cylinder_x/y/z (fitted to the box, solid); "
                         + "ellipsoid_shell and cylinder_x/y/z shells via 'shell'. 'replace' limits it to one existing block id.",
                 box().req("block", Schema.string(), "").opt("mode", Schema.oneOf("solid", "hollow", "walls", "frame", "ellipsoid", "cylinder_x", "cylinder_y", "cylinder_z"), "Default solid")
                         .opt("shell", Schema.bool(), "For ellipsoid and cylinder: only the 1-block skin; the inside is left untouched")
-                        .opt("replace", Schema.string(), "Block id, e.g. minecraft:air"), WorldTools::fill);
-        tools.add("remove_blocks", "Clears a box to air.", box(), (t, a) -> Builder.place(t, all(Json.box(a), t)));
-        tools.add("copy_structure", "Copies a box so its lowest corner lands at 'to_corner', optionally mirrored and rotated. Great for the second wing or repeated modules. Air is not copied. Settings and inventories are not copied.",
+                        .opt("replace", Schema.string(), "Block id, e.g. minecraft:air"), WorldTools::fill, Trait.NEEDS_PLAN, Trait.PREVIEW);
+        build.add("remove_blocks", "Clears a box to air.", box(), (t, a) -> Builder.place(t, all(Json.box(a), t)), Trait.NEEDS_PLAN, Trait.PREVIEW, Trait.DESTRUCTIVE);
+        build.add("copy_structure", "Copies a box so its lowest corner lands at 'to_corner', optionally mirrored and rotated. Great for the second wing or repeated modules. Air is not copied. Settings and inventories are not copied.",
                 box().req("to_corner", Schema.pos(), "").opt("mirror", Schema.oneOf("none", "x", "z"), "x flips west/east, z flips north/south; applied before rotation")
-                        .opt("rotation", Schema.oneOf("0", "90", "180", "270"), "Clockwise seen from above").opt("move", Schema.bool(), "Also clear the original"), WorldTools::copy);
-        tools.add("use_item_on_block", "Right-clicks a block like a player would, with an item or an empty hand. Needed for everything placement alone cannot do: levers, starting bearings (empty hand), "
+                        .opt("rotation", Schema.oneOf("0", "90", "180", "270"), "Clockwise seen from above").opt("move", Schema.bool(), "Also clear the original"), WorldTools::copy, Trait.NEEDS_PLAN, Trait.PREVIEW);
+        build.add("use_item_on_block", "Right-clicks a block like a player would, with an item or an empty hand. Needed for everything placement alone cannot do: levers, starting bearings (empty hand), "
                         + "inserting fuel, tires or filters, dyeing, wrenching. Returns the block before and after.",
                 Schema.object().req("pos", Schema.pos(), "").opt("item", Schema.string(), "Item id; omit for an empty hand").opt("count", Schema.integer(1, 64), "")
                         .opt("face", Schema.oneOf("up", "down", "north", "south", "east", "west"), "Side that is clicked, default up")
-                        .opt("sneak", Schema.bool(), ""), WorldTools::use);
+                        .opt("sneak", Schema.bool(), ""), WorldTools::use, Trait.NEEDS_PLAN);
     }
 
     public static Schema box() { return Schema.object().req("from", Schema.pos(), "One corner [x,y,z]").req("to", Schema.pos(), "Opposite corner, inclusive"); }

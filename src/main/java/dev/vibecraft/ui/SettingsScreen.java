@@ -26,6 +26,8 @@ public final class SettingsScreen extends VibeScreen {
     protected void build(int x, int y, int width) {
         rows.clear();
         int at = y - 2;
+        var world = VibeCraft.service();
+        if (world != null) at = row(x, at, width, "settings.control", onOff(world.config.aiControl), () -> world.setAiControl(!world.config.aiControl));
         at = row(x, at, width, "settings.auto", onOff(all.autoRoute()), () -> all.change(d -> d.autoRoute = !d.autoRoute));
         for (String kind : KINDS) if (all.autoRoute() || kind.equals("private")) at = row(x, at, width, "settings.role." + kind, name(all.role(kind)), () -> {
             String next = next(all.role(kind), kind.equals("private"));

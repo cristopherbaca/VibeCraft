@@ -14,7 +14,9 @@ import dev.vibecraft.agent.AgentTask;
 import dev.vibecraft.tool.Json;
 import dev.vibecraft.tool.Schema;
 import dev.vibecraft.tool.ToolException;
-import dev.vibecraft.tool.ToolRegistry;
+import dev.vibecraft.action.Action.Trait;
+import dev.vibecraft.action.ActionRegistry;
+import dev.vibecraft.action.Permission;
 import dev.vibecraft.world.BuildHistory;
 import dev.vibecraft.world.Builder;
 import dev.vibecraft.world.WorldTools;
@@ -36,14 +38,15 @@ public final class CreateIntegration implements ModIntegration {
     @Override public Set<String> requires() { return Set.of("create"); }
 
     @Override
-    public void registerTools(ToolRegistry tools) {
-        tools.add("check_kinetics", "Reads real rotation state for every kinetic block in a box: speed in RPM, network, stress used and available, overstressed or stopped parts. "
+    public void registerActions(ActionRegistry actions) {
+        ActionRegistry.Group read = actions.in("create", Permission.READ), build = actions.in("create", Permission.BUILD);
+        read.add("check_kinetics", "Reads real rotation state for every kinetic block in a box: speed in RPM, network, stress used and available, overstressed or stopped parts. "
                 + "Use it after building any machine; rotation needs about a second to spread, which this waits for.", WorldTools.box(), CreateIntegration::check);
-        tools.add("set_block_setting", "Reads or changes the value boxes on a Create-style block (motor speed, bearing thrust direction, engine direction, chute filters count...). "
+        build.add("set_block_setting", "Reads or changes the value boxes on a Create-style block (motor speed, bearing thrust direction, engine direction, chute filters count...). "
                         + "Call without 'value' to list the settings with their current values.",
-                Schema.object().req("pos", Schema.pos(), "").opt("index", Schema.integer(0, 15), "Which setting, default 0").opt("value", Schema.integer(-100000, 100000), ""), CreateIntegration::setting);
-        tools.add("apply_super_glue", "Glues every touching block pair inside the box, as Super Glue does. Needed for Create contraptions (bearings, pistons, trains). Keep the box tight: anything inside sticks.",
-                WorldTools.box(), (t, a) -> glue(t, a, box -> new SuperGlueEntity(t.level, box)));
+                Schema.object().req("pos", Schema.pos(), "").opt("index", Schema.integer(0, 15), "Which setting, default 0").opt("value", Schema.integer(-100000, 100000), ""), CreateIntegration::setting, Trait.GUARDS_ITSELF);
+        build.add("apply_super_glue", "Glues every touching block pair inside the box, as Super Glue does. Needed for Create contraptions (bearings, pistons, trains). Keep the box tight: anything inside sticks.",
+                WorldTools.box(), (t, a) -> glue(t, a, box -> new SuperGlueEntity(t.level, box)), Trait.NEEDS_PLAN);
     }
 
     interface GlueFactory { Entity create(AABB box); }

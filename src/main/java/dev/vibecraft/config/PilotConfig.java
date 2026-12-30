@@ -31,6 +31,25 @@ public final class PilotConfig {
     /** How building looks: "instant", "normal" or "cinematic". */
     public String buildSpeed = "normal";
 
+    /** The AI may act in the world. Off until the owner turns it on; /vibe off turns it off at once. */
+    public boolean aiControl;
+    /** Permission -> "allow", "ask" or "deny". Missing ones are allowed. Keys: read, build, commands, players, entities, environment, automation, mechanics, scripts, client. */
+    public java.util.Map<String, String> permissions = new java.util.TreeMap<>();
+    /** The same for single actions, e.g. "run_commands": "ask". Counts before the permission. */
+    public java.util.Map<String, String> actions = new java.util.TreeMap<>();
+    /** Ask before a new or changed script runs for the first time. */
+    public boolean confirmScripts = true;
+    public int maxActionsPerMinute = 600;
+    public int actionTimeoutSeconds = 300;
+    /** Write every action to logs/vibecraft/actions.jsonl. */
+    public boolean actionLog = true;
+    /** Scripts, automations and rules in one world. */
+    public int maxBehaviors = 64;
+    /** Computing time of a script, without waiting for the game: when it starts, and for each event. */
+    public int scriptStartMs = 5_000, scriptEventMs = 500;
+    /** Blocks that one event of a script or automation may change. */
+    public int maxBlocksPerEvent = 4_096;
+
     /** Which defaults this file was written with; 0 in files from before version 1.1. */
     public int limitsVersion;
 
@@ -57,7 +76,30 @@ public final class PilotConfig {
         c.blocksPerTick = Math.clamp(c.blocksPerTick, 1, 20_000);
         c.maxBlocksPerCall = Math.clamp(c.maxBlocksPerCall, 1, 1_000_000);
         c.permissionLevel = Math.clamp(c.permissionLevel, 2, 4);
+        c.maxActionsPerMinute = Math.clamp(c.maxActionsPerMinute, 1, 100_000);
+        c.actionTimeoutSeconds = Math.clamp(c.actionTimeoutSeconds, 5, 3_600);
+        c.maxBehaviors = Math.clamp(c.maxBehaviors, 0, 1_000);
+        c.scriptStartMs = Math.clamp(c.scriptStartMs, 50, 60_000);
+        c.scriptEventMs = Math.clamp(c.scriptEventMs, 10, 10_000);
+        c.maxBlocksPerEvent = Math.clamp(c.maxBlocksPerEvent, 0, 100_000);
+        if (c.permissions == null) c.permissions = new java.util.TreeMap<>();
+        if (c.actions == null) c.actions = new java.util.TreeMap<>();
         return c;
+    }
+
+    /** Settings for work after an event: the same, with less room. */
+    public PilotConfig forEvents() {
+        PilotConfig c = GSON.fromJson(GSON.toJson(this), PilotConfig.class);
+        c.maxBlocksPerTask = c.maxBlocksPerCall = maxBlocksPerEvent;
+        c.buildSpeed = "instant";
+        c.confirmRemovalAbove = 0; // the limit above is lower, and nobody could answer
+        return c;
+    }
+
+    /** A mode that is not allow, ask or deny counts as deny: a typing mistake must not open anything. */
+    public dev.vibecraft.action.Permission.Mode mode(dev.vibecraft.action.Action a) {
+        String m = actions.getOrDefault(a.name(), permissions.getOrDefault(a.permission().key(), "allow"));
+        return switch (String.valueOf(m).toLowerCase(java.util.Locale.ROOT)) { case "allow" -> dev.vibecraft.action.Permission.Mode.ALLOW; case "ask" -> dev.vibecraft.action.Permission.Mode.ASK; default -> dev.vibecraft.action.Permission.Mode.DENY; };
     }
 
     public void save() throws IOException {

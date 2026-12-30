@@ -43,7 +43,7 @@ class McpServerTest {
     }
     @Test void builtInSkillsParse() throws Exception {
         String[] ids = new String(getClass().getResourceAsStream("/vibecraft/skills/index.txt").readAllBytes()).split("\\s+");
-        assertEquals(12, ids.length);
+        assertEquals(13, ids.length);
         for (String id : ids) assertEquals(id, SkillRegistry.parse(new String(getClass().getResourceAsStream("/vibecraft/skills/" + id + ".md").readAllBytes())).id());
     }
 }

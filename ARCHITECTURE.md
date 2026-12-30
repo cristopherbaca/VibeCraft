@@ -3,7 +3,7 @@
 ```
 /vibe "…"  →  ClaudeCommand → PilotService → AiBackend ──(API, or Claude Code + McpServer)
                                      │              ↕ tool calls
-                                     └── ToolRunner → ToolRegistry → tools → TickQueue → world
+                                     └── ToolRunner → ExecutionEngine → ActionRegistry → actions → TickQueue → world
 ```
 
 | Package | Job |
@@ -12,9 +12,12 @@
 | `agent` | `PilotService` (running task, undo, tools, system prompt), `AgentTask` (one request: limits, cancel, questions) |
 | `ai` | Anthropic API loop and Claude Code backend |
 | `mcp` | Local tool server for Claude Code |
-| `tool` | Tool definitions and argument checks |
+| `action` | What can be done: the registry, permissions, and the event for other mods |
+| `runtime` | The engine every action goes through, log, limits, automations, rules, client actions. See [docs/RUNTIME.md](docs/RUNTIME.md) |
+| `script` | JavaScript in a sandbox. See [docs/SCRIPTING.md](docs/SCRIPTING.md) |
+| `tool` | Argument schemas and JSON helpers |
 | `world` | Reading, placing, undo history, tick-limited work queue |
-| `game` | Game commands, player status, creatures, registry search |
+| `game` | Game commands, players, creatures and their behavior, environment, registry search |
 | `item`, `mixin` | Armor and tools; `Superman` (server side of the flight), `ui/SupermanFlight` (client side), and the flying pose |
 | `discovery` | Mods, blocks, recipes, from the live registries |
 | `integration` | Create and Aeronautics knowledge; loaded only if the mod is there |
@@ -28,7 +31,7 @@
 
 ## Adding an addon
 
-Most need nothing: blocks, recipes, stress and settings are read from the game. For special behaviour, implement `ModIntegration` (tools, extra block facts, undo clean-up) and register it in `Integrations`, or from another mod with `Integrations.register(name, mods, factory)`. Refer to the addon's classes only inside that class, so the game still starts without it. A guide in [SKILLS.md](SKILLS.md) is often enough.
+Most need nothing: blocks, recipes, stress and settings are read from the game. For special behaviour, implement `ModIntegration` (actions, extra block facts, undo clean-up) and register it in `Integrations`, or from another mod with `Integrations.register(name, mods, factory)`. Refer to the addon's classes only inside that class, so the game still starts without it. To add only actions, listen to `RegisterActionsEvent` ([example](docs/RUNTIME.md#adding-actions-from-another-mod)). A guide in [SKILLS.md](SKILLS.md) is often enough.
 
 ## AI providers
 
@@ -38,4 +41,4 @@ Most need nothing: blocks, recipes, stress and settings are read from the game. 
 
 `Abilities` stores the switches of an item in one data component; the only packet that changes them is checked on the server. `GearPolicy` is what the server allows. `Elimination` ends a creature through its normal death. `AreaWork` breaks many blocks as the player, over several ticks. `ToolJobs` sends terrain and building work through the same `Builder` as the AI, so it can be undone. `Backpack` keeps contents in the world's data, not in the item. `VibeForge` has its own recipe type, `vibecraft:forging`.
 
-`mcp/ExternalMcp` gives outside clients the same tool registry as the AI in the game.
+`mcp/ExternalMcp` gives outside clients the same actions and checks as the AI in the game.

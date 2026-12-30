@@ -42,6 +42,7 @@ public final class ToolJobs {
         AgentTask task = s.newTask(p.serverLevel(), p.blockPosition(), p.getDirection(), false, m -> p.server.execute(() -> p.sendSystemMessage(Component.literal(m))));
         task.playerId = p.getUUID();
         task.planned = true;
+        task.source = dev.vibecraft.runtime.Source.PLAYER;
         try {
             s.startTool(task, () -> {
                 try {

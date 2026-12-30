@@ -444,9 +444,10 @@ def armor():
         def line(face, path, on=glow, width=.5, color=(255, 255, 255)):
             """A thin light, set into a dark groove."""
             x, y, w, h = face
+            path = [tuple(int(n * K) + .5 for n in p) for p in path] # through the middle of pixels, so that it stays one pixel wide
             for j in range(h * K):
                 for i in range(w * K):
-                    d = min(away(i + .5, j + .5, (a[0] * K, a[1] * K), (b[0] * K, b[1] * K))[0] for a, b in zip(path, path[1:]))
+                    d = min(away(i + .5, j + .5, a, b)[0] for a, b in zip(path, path[1:]))
                     X, Y = x * K + i, y * K + j
                     if d <= width + 1 and metal[Y][X]: metal[Y][X] = mix(metal[Y][X][:3], OUT, .7) + (255,)
                     if d <= width:
@@ -466,61 +467,95 @@ def armor():
             boots = outer and part == 'leg'
             sides = [f[n] for n in ('front', 'right', 'left', 'back')]
             if part == 'head':
-                for n, s in f.items(): plate(s, SHELL, cut=0)
+                for n, s in f.items(): plate(s, SHELL if n != 'bottom' else GRAPHITE, cut=0)
                 fr = f['front']
-                # Shell above, a narrow band of dark glass, the mask below.
-                for s, (x0, x1) in ((fr, (0, 8)), (f['right'], (5, 8)), (f['left'], (0, 3))):
-                    x, y = s[0], s[1]
-                    for q in range(int(3 * K), int(5 * K)):
+                # A visor of dark glass that is narrowest in the middle and runs out around the sides; one light along its lower edge.
+                for s, x0, x1, low in ((fr, 0, 8, lambda p: 4.55 + .07 * abs(p - 4)), (f['right'], 5, 8, lambda p: 4.83 - .22 * (8 - p)), (f['left'], 0, 3, lambda p: 4.83 - .22 * p)):
+                    for q in range(int(2.4 * K), int(5.4 * K)):
                         for p in range(x0 * K, x1 * K):
-                            t = (q - 3 * K) / (2 * K)
-                            dot(x * K + p, y * K + q, mix(mix(GLASS, (44, 78, 128), max(0, .5 - t)), OUT, .25 * t) if 0 < q - 3 * K < 2 * K - 1 else OUT)
-                    line(s, [(x0 + (.5 if s is fr else 0), 4.62), (x1 - (.5 if s is fr else 0), 4.62)], eyes, .5, CYAN)
-                seam(fr, (4, 0), (4, 2.6)); seam(f['top'], (4, 0), (4, 8)); seam(f['back'], (0, 4.6), (8, 4.6))
-                for s in ('right', 'left'): seam(f[s], (0, 5.6), (8, 5.6))
+                            e = low((p + .5) / K) * K - q
+                            if e < -1: continue
+                            dot(s[0] * K + p, s[1] * K + q, OUT if e < 0 or q < 2.4 * K + 1 else mix(GLASS, (40, 62, 98), max(0, .5 - abs(q / K - 3) * .6)))
+                line(fr, [(.7, 4.35), (1.6, 4.35), (2.2, 4.1), (5.7, 4.1), (6.3, 4.35), (7.2, 4.35)], eyes, .5, CYAN)
+                seam(f['top'], (2, 0), (2, 8)); seam(f['top'], (6, 0), (6, 8)); seam(f['back'], (0, 3.4), (2.4, 3.4), (3, 2.6), (5, 2.6), (5.6, 3.4), (8, 3.4)); plate(f['back'], GRAPHITE, 2.9, .6, 5.1, 2)
+                for s in ('right', 'left'): seam(f[s], (0, 6), (8, 5)); seam(f[s], (4, 0), (4, 2.4))
+                # Painted bevels take the cube out of the shell.
+                for s in sides:
+                    for q in range(3 * K):
+                        for p in range(8 * K):
+                            e = min(p, 8 * K - 1 - p) * 1.5 + q
+                            if e < 2.6 * K: dot(s[0] * K + p, s[1] * K + q, mix(SHELL, EDGE, .16) if e > 2.6 * K - 1.5 else mix(SHELL, OUT, .2))
             else:
                 for n, s in f.items():
                     if boots and n == 'top': continue
                     if n in ('top', 'bottom'): plate(s, GRAPHITE if n == 'bottom' else SHELL, cut=0)
-                    else: weave(s, 7 if boots or (not outer and part == 'body') else 0)
+                    else: weave(s, 6 if boots or (not outer and part == 'body') else 0)
             if part == 'body' and outer:
-                fr, bk = f['front'], f['back']
-                plate(fr, SHELL, 0, 0, 8, 1.2, 0); plate(fr, SHELL, 0, 5.8, 2, 11.2); plate(fr, SHELL, 6, 5.8, 8, 11.2); plate(bk, SHELL, 0, 0, 8, 5.4); plate(bk, SHELL, 0, 6, 8, 11.2)
-                for s in ('right', 'left'): plate(f[s], SHELL, 0, 1.5, 4, 5.4); plate(f[s], SHELL, .5, 6, 3.5, 11)
-                line(fr, [(1.6, 6.4), (1.6, 9.8)])
-                line(fr, [(6.4, 6.4), (6.4, 9.8)])
-            elif part == 'body': [plate(s, GRAPHITE, 0, 10, s[2], 12, 0) for s in sides]; triad(f['front'], 3.1, 10.8, .75, 0)
+                # Only the ribcage is armored; the waist stays flexible, which makes it look narrow.
+                plate(f['front'], SHELL, 0, 0, 8, 5, 0); plate(f['back'], SHELL, 0, 0, 8, 5.6, 0)
+                for s in ('right', 'left'): plate(f[s], SHELL, 0, 0, 4, 5.4, 0); plate(f[s], GRAPHITE, 1, 6.2, 3, 7.4); plate(f[s], GRAPHITE, 1, 8, 3, 9.2)
+                for y in (6.4, 8.2): plate(f['back'], GRAPHITE, 1, y, 7, y + 1.2)
+            elif part == 'body':
+                for s in sides: plate(s, GRAPHITE, 0, 10, s[2], 12, 0)
             elif part == 'arm':
-                for s in sides: plate(s, SHELL, .25, 5, 3.75, 10); plate(s, GRAPHITE, 0, 10.4, 4, 11.4, 0)
-                line(f['front'], [(2, 5.8), (2, 7.6)])
+                for s in sides: plate(s, SHELL, 0, 5, 4, 9.6, 0); plate(s, GRAPHITE, 0, 10, 4, 11, 0)
+                for s in ('right', 'left'): seam(f[s], (0, 7.2), (4, 7.2))
             elif boots:
-                for s in sides:
-                    plate(s, SHELL, 0, 7, 4, 11.3, 0)
-                    line(s, [(0, 11.62), (4, 11.62)], glow, .5)
+                for s in sides: plate(s, SHELL, 0, 6, 4, 8.7, 0); plate(s, SHELL, 0, 10, 4, 11.4, 0); plate(s, METAL, 0, 11.5, 4, 12, 0)
             elif part == 'leg':
-                for s in sides: plate(s, SHELL, .25, .5, 3.75, 4.4); plate(s, SHELL, .25, 6.6, 3.75, 12, 0)
+                for n in ('front', 'right', 'left', 'back'): plate(f[n], SHELL, .25, .4, 3.75, 4.3)
+                for s in sides: plate(s, SHELL, .25, 7, 3.75, 12, 0)
 
+        joints, frame = ('elbow', 'ankle', 'pivot', 'hip'), ('nape', 'crest', 'sternum', 'spine', 'vent', 'thruster', 'buckle', 'optic', 'lame', 'rib', 'knee')
         for (o, name), (u, v, w, h, d) in boxes.items():
             if o != outer: continue
             f = faces(u, v, w, h, d)
-            for n, s in f.items(): plate(s, GRAPHITE if name in ('temple', 'nape', 'core', 'spine', 'elbow', 'thruster', 'knee', 'cap') else SHELL, cut=2 if n in ('front', 'back') and min(s[2:]) > 1 else 0)
-            fr = f['front']
-            if name == 'core':
-                line(fr, [(.55, .55), (1.45, .55), (1.45, 1.45), (.55, 1.45), (.55, .55)], glow, .5); line(fr, [(1, 1)] * 2, core, 1.2)
-            elif name == 'chest': line(fr, [(.7, 3.45), (3.2, 3.45)])
-            elif name == 'temple':
-                for s in ('right', 'left'): triad(f[s], 1.9, .55)
-            elif name == 'jaw': seam(fr, (1, 1.2), (4, 1.2)); seam(fr, (1.4, 2.1), (3.6, 2.1))
-            elif name == 'abs': seam(fr, (0, 1.7), (4, 1.7)); seam(fr, (0, 3.4), (4, 3.4)); seam(fr, (2, 0), (2, 5))
-            elif name == 'spine': line(f['back'], [(1.5, 1), (1.5, 8)], core, .5)
-            elif name == 'cap':
-                for s in ('front', 'back', 'left', 'right'): line(f[s], [(.6, 2.4), (f[s][2] - .6, 2.4)])
-            elif name == 'bracer':
-                for s in ('right', 'left'): line(f[s], [(1.5, .8), (1.5, 4.2)])
-            elif name == 'thruster': line(f['back'], [(.6, 1.5), (1.4, 1.5)], core, .6); line(f['bottom'], [(.5, .5), (1.5, .5)], core, 1)
-            elif name == 'knee': line(fr, [(.6, 1), (1.4, 1)])
-            elif name == 'hip':
-                for s in ('right', 'left'): line(f[s], [(1.5, .8), (1.5, 1.6)])
+            for n, s in f.items(): plate(s, METAL if name in ('piston', 'rod') else GRAPHITE if name in joints + frame else SHELL, cut=2 if n in ('front', 'back', 'right', 'left') and min(s[2:]) > 1 else 0)
+            fr, sides = f['front'], [f['right'], f['left']]
+            if name in joints: # a round bearing with its axle
+                for s in sides:
+                    c = s[2] / 2
+                    ring = [(c + (c - .4) * math.cos(a * math.pi / 8), c + (c - .4) * math.sin(a * math.pi / 8)) for a in range(17)]
+                    seam(s, *ring)
+                    plate(s, METAL, c - .25, c - .25, c + .25, c + .25, 0)
+            elif name in ('piston', 'rod'): # the rod runs into a darker cylinder
+                for s in (fr, f['back'], *sides): plate(s, GRAPHITE, 0, 0, 1, h * .55, 0); seam(s, (0, h * .58), (1, h * .58))
+            elif name == 'crest': seam(f['top'], (1, 0), (1, 5.5))
+            elif name == 'brow': seam(f['top'], (3.5, 0), (3.5, 2))
+            elif name == 'fairing':
+                for s in sides: seam(s, (0, 1.3), (7, 1.3))
+                for s, x in ((f['left'], 4.4), (f['right'], .9)): triad(s, x, .6, .75, 0)
+            elif name == 'cheek':
+                for s in sides: seam(s, (1, 0), (2, 3)); seam(s, (2.6, 0), (3.6, 3))
+            elif name == 'jaw': seam(fr, (.8, .7), (3.2, .7)); seam(fr, (1.2, 1.4), (2.8, 1.4))
+            elif name == 'optic': plate(fr, OUT, .35, .35, 1.65, 1.65); line(fr, [(.75, .75), (1, .75), (1, 1), (.75, 1)], eyes, .5, CYAN)
+            elif name == 'nape': [seam(f['back'], (1, y), (5, y)) for y in (1, 2)]
+            elif name == 'chest': seam(fr, (.2, 2.7), (3.8, 1.9)); line(fr, [(.6, 3.3), (3, 3.3)])
+            elif name == 'sternum': line(fr, [(.9, .7), (.9, 2.7)], core, .5)
+            elif name == 'abs': [seam(fr, (0, y), (2, y)) for y in (1.25, 2.5, 3.75)]
+            elif name == 'pack':
+                b = f['back']
+                seam(b, (0, 3.6), (6, 3.6)); seam(b, (2, 0), (2, 5)); seam(b, (4, 0), (4, 5)); line(b, [(2.6, 4.3), (3.4, 4.3)])
+            elif name == 'vent': line(f['back'], [(.5, .7), (.5, 3.3)])
+            elif name == 'spine':
+                b = f['back']
+                for y in (1.25, 2.5, 3.75): seam(b, (0, y), (2, y))
+                triad(b, .9, .6, 0, 1.25)
+            elif name == 'pauldron':
+                seam(f['top'], (3.4, 0), (3.4, 6))
+                for n in ('front', 'back'): seam(f[n], (.4, 1.2), (4.6, 1.2))
+                line(f['left'], [(.8, 1.4), (5.2, 1.4)])
+            elif name == 'lame': [seam(s, (0, 1.6), (5, 1.6)) for s in sides]
+            elif name == 'gauntlet':
+                for s in sides: seam(s, (0, 3.9), (4, 3.9)); line(s, [(2, .8), (2, 2.9)])
+            elif name == 'vambrace': seam(fr, (.3, 2.9), (2.7, 2.9)); seam(fr, (1.5, 0), (1.5, 2.9))
+            elif name == 'shin': seam(fr, (.2, 3.6), (2.8, 3.6)); line(fr, [(1.5, 1), (1.5, 2.8)])
+            elif name == 'calf': [seam(f['back'], (.4, y), (2.6, y)) for y in (1, 2)]
+            elif name == 'toe': seam(f['top'], (0, 1), (4, 1))
+            elif name == 'thruster': line(f['back'], [(.6, 1.1), (1.3, 1.1)], core, .5); line(f['bottom'], [(.5, .5), (1.5, .5)], core, 1)
+            elif name == 'thigh': seam(fr, (0, 2.6), (3, 1.8))
+            elif name == 'knee': seam(fr, (.4, 1.2), (2.6, 1.2))
+            elif name == 'buckle': line(fr, [(1.1, .9), (1.8, .9)])
         n = '1' if outer else '2'
         write('models/armor/vibe_layer_' + n, W, H, metal)
         write('models/armor/vibe_glow_' + n, W, H, glow)

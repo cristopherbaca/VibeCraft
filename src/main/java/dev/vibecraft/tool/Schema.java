@@ -37,6 +37,21 @@ public final class Schema {
     public static JsonObject integer() { return type("integer"); }
     public static JsonObject bool() { return type("boolean"); }
 
+    /** A number with decimals. */
+    public static JsonObject number(double min, double max) {
+        JsonObject o = type("number");
+        o.addProperty("minimum", min);
+        o.addProperty("maximum", max);
+        return o;
+    }
+
+    /** An object whose fields are checked by whoever receives it, e.g. the arguments of another action. */
+    public static JsonObject any() {
+        JsonObject o = type("object");
+        o.addProperty("additionalProperties", true);
+        return o;
+    }
+
     public static JsonObject integer(int min, int max) {
         JsonObject o = integer();
         o.addProperty("minimum", min);
@@ -77,6 +92,7 @@ public final class Schema {
         switch (type) {
             case "object" -> {
                 if (value == null || !value.isJsonObject()) throw bad(path, "must be an object");
+                if (!schema.has("properties")) return;
                 JsonObject obj = value.getAsJsonObject();
                 JsonObject props = schema.getAsJsonObject("properties");
                 for (JsonElement r : schema.getAsJsonArray("required"))
@@ -87,7 +103,7 @@ public final class Schema {
                 }
             }
             case "array" -> {
-                if (!value.isJsonArray()) throw bad(path, "must be an array");
+                if (value == null || !value.isJsonArray()) throw bad(path, "must be an array");
                 JsonArray a = value.getAsJsonArray();
                 if (schema.has("maxItems") && a.size() > schema.get("maxItems").getAsInt())
                     throw bad(path, "has " + a.size() + " items; the maximum is " + schema.get("maxItems").getAsInt());
@@ -102,6 +118,11 @@ public final class Schema {
                 if (schema.has("minimum") && d < schema.get("minimum").getAsInt() || schema.has("maximum") && d > schema.get("maximum").getAsInt())
                     throw bad(path, "must be between " + schema.get("minimum") + " and " + schema.get("maximum"));
             }
+            case "number" -> {
+                if (!isPrimitive(value) || !value.getAsJsonPrimitive().isNumber()) throw bad(path, "must be a number");
+                double d = value.getAsDouble();
+                if (!Double.isFinite(d) || d < schema.get("minimum").getAsDouble() || d > schema.get("maximum").getAsDouble()) throw bad(path, "must be between " + schema.get("minimum") + " and " + schema.get("maximum"));
+            }
             case "boolean" -> { if (!isPrimitive(value) || !value.getAsJsonPrimitive().isBoolean()) throw bad(path, "must be true or false"); }
             case "string" -> {
                 if (!isPrimitive(value) || !value.getAsJsonPrimitive().isString()) throw bad(path, "must be a string");
@@ -114,5 +135,5 @@ public final class Schema {
 
     private static boolean isPrimitive(JsonElement e) { return e != null && e.isJsonPrimitive(); }
     private static String join(String path, String key) { return path.isEmpty() ? key : path + "." + key; }
-    private static ToolException bad(String path, String problem) { return new ToolException("Invalid argument: " + (path.isEmpty() ? "input" : path) + " " + problem); }
+    private static ToolException bad(String path, String problem) { return new ToolException("bad_input", "Invalid argument: " + (path.isEmpty() ? "input" : path) + " " + problem); }
 }

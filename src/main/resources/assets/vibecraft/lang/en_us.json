@@ -88,6 +88,8 @@
   "gui.vibecraft.connections.none": "Nothing is connected yet.",
   "gui.vibecraft.settings.title": "Settings",
   "gui.vibecraft.settings.active": "Active connection",
+  "gui.vibecraft.settings.control": "AI control of this game",
+  "gui.vibecraft.settings.control.info": "On: the AI, scripts and automations may act in the world, within the permissions in config.json. Off: all of them stop at once.",
   "gui.vibecraft.settings.auto": "Choose the model by task",
   "gui.vibecraft.settings.auto.info": "Off: the active connection answers everything. On: you choose one for each kind of request below. Only one model answers.",
   "gui.vibecraft.settings.role.chat": "  Talking",

@@ -5,9 +5,10 @@ import dev.vibecraft.agent.AgentTask;
 import dev.vibecraft.tool.Json;
 import dev.vibecraft.tool.Schema;
 import dev.vibecraft.tool.ToolException;
-import dev.vibecraft.tool.ToolRegistry;
+import dev.vibecraft.action.Action.Trait;
+import dev.vibecraft.action.ActionRegistry;
+import dev.vibecraft.action.Permission;
 import dev.vibecraft.world.Builder;
-import dev.vibecraft.world.WorldTools;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
@@ -35,12 +36,13 @@ public final class SchematicTools {
 
     private SchematicTools() {}
 
-    public static void register(ToolRegistry tools) {
-        tools.add("list_schematics", "Schematic files the player has saved.", Schema.object(), (t, a) -> Json.object("schematics", Json.strings(names())));
-        tools.add("save_schematic", "Saves a box as a Create-compatible schematic. Only when the player asks for one.",
+    public static void register(ActionRegistry actions) {
+        ActionRegistry.Group read = actions.in("schematic", Permission.READ);
+        read.add("list_schematics", "Schematic files the player has saved.", Schema.object(), (t, a) -> Json.object("schematics", Json.strings(names())));
+        read.add("save_schematic", "Saves a box as a Create-compatible schematic. Only when the player asks for one.",
                 Schema.object().req("name", Schema.string(), "a-z, 0-9, _ and -").req("from", Schema.pos(), "").req("to", Schema.pos(), ""), SchematicTools::save);
-        tools.add("place_schematic", "Builds a saved schematic with its lowest corner at 'at'. Contents and settings of machines are not restored; set them afterwards.",
-                Schema.object().req("name", Schema.string(), "").req("at", Schema.pos(), ""), SchematicTools::place);
+        actions.in("schematic", Permission.BUILD).add("place_schematic", "Builds a saved schematic with its lowest corner at 'at'. Contents and settings of machines are not restored; set them afterwards.",
+                Schema.object().req("name", Schema.string(), "").req("at", Schema.pos(), ""), SchematicTools::place, Trait.NEEDS_PLAN, Trait.PREVIEW);
     }
 
     /** Names only, never paths, so a request cannot reach files elsewhere. */

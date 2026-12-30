@@ -2,6 +2,11 @@ package dev.vibecraft.agent;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import dev.vibecraft.action.Action;
+import dev.vibecraft.action.Action.Trait;
+import dev.vibecraft.action.ActionRegistry;
+import dev.vibecraft.action.Permission;
+import dev.vibecraft.action.RegisterActionsEvent;
 import dev.vibecraft.ai.AiBackend;
 import dev.vibecraft.ai.AiException;
 import dev.vibecraft.ai.Connection;
@@ -14,13 +19,18 @@ import dev.vibecraft.game.GameTools;
 import dev.vibecraft.integration.Integrations;
 import dev.vibecraft.integration.ModIntegration;
 import dev.vibecraft.mod.VibeCraft;
+import dev.vibecraft.runtime.ActionResult;
+import dev.vibecraft.runtime.AuditLog;
+import dev.vibecraft.runtime.Automations;
+import dev.vibecraft.runtime.ExecutionEngine;
+import dev.vibecraft.runtime.SessionActions;
+import dev.vibecraft.runtime.Source;
 import dev.vibecraft.schematic.SchematicTools;
+import dev.vibecraft.script.ScriptManager;
 import dev.vibecraft.skills.SkillRegistry;
 import dev.vibecraft.tool.Json;
 import dev.vibecraft.tool.Schema;
-import dev.vibecraft.tool.Tool;
 import dev.vibecraft.tool.ToolException;
-import dev.vibecraft.tool.ToolRegistry;
 import dev.vibecraft.world.BuildHistory;
 import dev.vibecraft.world.TickQueue;
 import dev.vibecraft.world.WorldTools;
@@ -46,7 +56,11 @@ public final class PilotService {
     public final PilotConfig config;
     private final TickQueue queue;
     private final List<ModIntegration> integrations = Integrations.load();
-    private final ToolRegistry tools = new ToolRegistry();
+    private final ActionRegistry actions = new ActionRegistry();
+    public final ExecutionEngine engine;
+    public final Automations automations;
+    public final ScriptManager scripts;
+    private final net.minecraft.server.MinecraftServer server;
     private final SkillRegistry skills;
     private final ArrayDeque<BuildHistory> undo = new ArrayDeque<>();
     private record Exchange(String text, boolean isPrivate) {}
@@ -56,20 +70,58 @@ public final class PilotService {
     private volatile AgentTask current;
     private volatile boolean undoing;
 
-    public PilotService() throws IOException {
+    public PilotService(net.minecraft.server.MinecraftServer server) throws IOException {
+        this.server = server;
         Path dir = dev.vibecraft.config.ConfigDir.open(FMLPaths.CONFIGDIR.get());
         config = PilotConfig.load(dir.resolve("config.json"));
         queue = new TickQueue(config.blocksPerTick);
         skills = SkillRegistry.load(dir.resolve("skills"), ModList.get()::isLoaded);
+        engine = new ExecutionEngine(actions, config, new AuditLog(config.actionLog ? FMLPaths.GAMEDIR.get().resolve("logs/vibecraft/actions.jsonl") : null));
+        Path world = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("vibecraft");
+        var approvals = new dev.vibecraft.runtime.Approvals(dir.resolve("approved.json"));
+        automations = new Automations(this, world.resolve("automations.json"), approvals);
+        scripts = new ScriptManager(this, world.resolve("scripts"), approvals);
+
         registerAgentTools();
-        DiscoveryTools.register(tools, integrations);
-        WorldTools.register(tools);
-        GameTools.register(tools);
-        SchematicTools.register(tools);
-        integrations.forEach(i -> i.registerTools(tools));
+        SessionActions.register(actions, engine);
+        DiscoveryTools.register(actions, integrations);
+        WorldTools.register(actions);
+        dev.vibecraft.world.TerrainActions.register(actions);
+        GameTools.register(actions);
+        dev.vibecraft.game.PlayerActions.register(actions);
+        dev.vibecraft.game.EntityActions.register(actions);
+        dev.vibecraft.game.EnvironmentActions.register(actions);
+        SchematicTools.register(actions);
+        automations.register(actions);
+        scripts.register(actions);
+        dev.vibecraft.runtime.ClientBridge.register(actions);
+        integrations.forEach(i -> i.registerActions(actions));
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new RegisterActionsEvent(actions));
+        if (config.aiControl) startBehaviors();
+    }
+
+    private void startBehaviors() {
+        automations.start();
+        scripts.start();
+    }
+
+    /** The main switch. Off stops the running request, all scripts, automations and rules at once, and refuses everything that follows. Server thread. */
+    public void setAiControl(boolean on) throws IOException {
+        if (config.aiControl == on) return;
+        config.aiControl = on;
+        if (on) startBehaviors();
+        else {
+            AgentTask t = current;
+            if (t != null && t.source.isAi()) t.cancel();
+            scripts.stopAll();
+            automations.stop();
+        }
+        VibeCraft.LOGGER.info("AI control is now {}", on ? "on" : "off");
+        config.save();
     }
 
     private void registerAgentTools() {
+        ActionRegistry.Group tools = actions.in("session", Permission.READ);
         tools.add("load_skill", "Loads a building guide with verified mechanics. Load every guide that fits before planning.", Schema.object().req("id", Schema.string(), ""), (t, a) -> {
             var s = skills.get(a.get("id").getAsString());
             if (s == null) throw new ToolException("No such skill. Available: " + skills.all().stream().map(SkillRegistry.Skill::id).toList());
@@ -84,32 +136,37 @@ public final class PilotService {
                     t.siteMax = BlockPos.max(Json.pos(a, "from"), Json.pos(a, "to"));
                     t.say("Plan: " + a.get("description").getAsString());
                     return Json.object("accepted", true);
-                });
+                }, Trait.CONVERSATION);
         tools.add("report_progress", "Tells the player which stage is starting. One short sentence, only at stage changes.", Schema.object().req("message", Schema.string(), ""), (t, a) -> {
             t.stage = a.get("message").getAsString();
             if (config.progressMessages) t.say(t.stage);
             return Json.object("ok", true);
-        });
+        }, Trait.CONVERSATION);
         tools.add("ask_player", "Asks one short question and waits for the answer. Only when a sensible default is impossible.", Schema.object().req("question", Schema.string(), ""), (t, a) -> {
             String answer = t.ask(a.get("question").getAsString() + "  (answer with /vibe \"...\")");
             return Json.object("answer", answer == null ? "No answer. Decide yourself." : answer);
-        });
+        }, Trait.CONVERSATION, Trait.NO_TIMEOUT);
     }
-
-    private static final List<String> CHANGES_WORLD = List.of("place_blocks_batch", "fill_region", "remove_blocks", "copy_structure", "place_schematic", "use_item_on_block", "assemble_vehicle", "apply_super_glue", "apply_honey_glue");
-
-    private static final List<String> READS = List.of("analyze_vehicle", "check_kinetics", "find_entities", "get_available_mods", "get_block_details", "get_block_entity", "get_player_context", "inspect_region", "inspect_vehicle", "load_skill", "search_blocks", "survey_terrain");
 
     /** Runs one validated tool call. Public so tests can exercise tools exactly as the AI does. */
     public ToolRunner runner(AgentTask task) {
-        JsonArray definitions = new JsonArray();
-        for (Tool t : tools.all()) definitions.add(Json.object("name", t.name(), "description", t.description(), "input_schema", t.schema()));
+        return runner(task, a -> true);
+    }
+
+    private ToolRunner runner(AgentTask task, java.util.function.Predicate<Action> only) {
+        JsonArray definitions = engine.definitions(only);
         return new ToolRunner() {
             @Override public JsonArray definitions() { return definitions; }
 
+            @Override public JsonObject annotations(String name) {
+                Action a = actions.find(name);
+                return a == null ? null : Json.object("title", a.id(), "readOnlyHint", a.reads(), "destructiveHint", a.is(Trait.DESTRUCTIVE), "openWorldHint", false);
+            }
+
             @Override public synchronized Result run(String name, JsonObject input) {
+                Action known = actions.find(name);
+                if (known != null && !only.test(known)) return new Result("You may only look, not change anything.", true);
                 try {
-                    long t0 = System.nanoTime();
                     task.activity = switch (name) {
                         case "place_blocks_batch", "fill_region", "copy_structure", "place_schematic" -> "building";
                         case "remove_blocks" -> "clearing";
@@ -122,19 +179,8 @@ public final class PilotService {
                         case "get_player_status" -> "checking on you";
                         default -> name.replace('_', ' ');
                     };
-                    if (task.isCancelled()) return new Result("The player cancelled this request. Stop now.", true);
-                    Tool tool = tools.require(name, input);
-                    if (!task.planned && CHANGES_WORLD.contains(name)) throw new ToolException("Call submit_plan first.");
-                    String out = tool.handler().call(task, input).toString();
-                    VibeCraft.LOGGER.info("{} took {} ms", name, (System.nanoTime() - t0) / 1_000_000);
-                    return new Result(out, false);
-                } catch (ToolException e) {
-                    return new Result(e.getMessage(), true);
-                } catch (InterruptedException e) {
-                    return new Result("The player cancelled this request. Stop now.", true);
-                } catch (Exception | LinkageError e) {
-                    VibeCraft.LOGGER.error("Tool {} failed", name, e);
-                    return new Result("Internal error in " + name + ": " + e.getClass().getSimpleName() + ". Try another way.", true);
+                    ActionResult r = engine.execute(task, name, input);
+                    return new Result(r.json().toString(), !r.ok());
                 } finally {
                     task.activity = "thinking";
                 }
@@ -145,6 +191,21 @@ public final class PilotService {
     public AgentTask newTask(ServerLevel level, BlockPos origin, Direction facing, boolean readOnly, Consumer<String> chat) {
         return new AgentTask(level, origin, facing, config, queue, readOnly, chat);
     }
+
+    /** For work after an event: nobody is watching, so it gets less room and cannot ask. */
+    public AgentTask backgroundTask(ServerLevel level, BlockPos origin, java.util.UUID player, Source source, String actor) {
+        AgentTask t = new AgentTask(level, origin, Direction.SOUTH, config.forEvents(), queue, false, m -> server.execute(() -> {
+            var p = player == null ? null : server.getPlayerList().getPlayer(player);
+            if (p != null) p.sendSystemMessage(net.minecraft.network.chat.Component.literal("[VibeCraft] " + m));
+        }));
+        t.planned = true;
+        t.playerId = player;
+        t.source = source;
+        t.actor = actor;
+        return t;
+    }
+
+    public net.minecraft.server.MinecraftServer server() { return server; }
 
     public synchronized void start(AgentTask task, String prompt) throws AiException {
         if (undoing) throw new AiException("An undo is still running.");
@@ -200,7 +261,7 @@ public final class PilotService {
         String answer = converse(task, plan.isBlank() ? full : full + "\n\nA second model suggests this plan. Use what is good about it:\n" + plan, route);
         if (!task.planned || task.history.isEmpty()) return answer;
         String review = helped(task, helper, "\nYou only review: look at what another model just built for the player, with the reading tools you have. If it is good, reply with only OK. Otherwise list the concrete mistakes that must be fixed, with coordinates, in at most 10 lines.",
-                "The player asked: " + full + "\n\nThe site is from " + task.siteMin + " to " + task.siteMax + ". The builder reported: " + answer, onlyReading(runner(task)));
+                "The player asked: " + full + "\n\nThe site is from " + task.siteMin + " to " + task.siteMax + ". The builder reported: " + answer, runner(task, a -> a.reads() && !a.is(Trait.CONVERSATION)));
         if (review.isBlank() || review.strip().matches("(?i)ok\\W*")) return answer;
         return converse(task, "You just built this for the player: " + full + "\nYour report was: " + answer + "\n\nA second model checked it and found problems. Look for yourself, fix what is really wrong, and report to the player as if this were your first report:\n" + review, route);
     }
@@ -243,15 +304,6 @@ public final class PilotService {
         @Override public JsonArray definitions() { return new JsonArray(); }
         @Override public Result run(String name, JsonObject input) { return new Result("No tools here.", true); }
     };
-
-    private static ToolRunner onlyReading(ToolRunner all) {
-        JsonArray allowed = new JsonArray();
-        for (var t : all.definitions()) if (READS.contains(t.getAsJsonObject().get("name").getAsString())) allowed.add(t);
-        return new ToolRunner() {
-            @Override public JsonArray definitions() { return allowed; }
-            @Override public Result run(String name, JsonObject input) { return READS.contains(name) ? all.run(name, input) : new Result("You may only look, not change anything.", true); }
-        };
-    }
 
     /** Stores the task's changes for undo and frees the slot. */
     public synchronized void finish(AgentTask task) {
@@ -310,12 +362,14 @@ public final class PilotService {
                 If the player only chats or asks something, just answer in a sentence or two; look at the world only if needed.
 
                 How to do things in the game (items, creatures, teleporting, time, weather, effects, rules, finding places, anything else):
-                - Use run_commands. Look first when it matters: get_player_status for the player and their items, find_entities for creatures, search_registry for ids, get_command_help for syntax.
+                - Prefer the specific tools (modify_player, spawn_entities, modify_entity, set_environment...) and use run_commands for the rest. Look first when it matters: get_player_status for the player and their items, find_entities for creatures, search_registry for ids, get_command_help for syntax.
                 - Read every command's output. If one failed, fix it and try again; never say something happened when its output does not show it.
-                - Combine commands freely to reach a goal no single command covers: a boss fight, a kit of enchanted gear, a mini game with scoreboards, a tour. Lasting effects need a game rule, an infinite effect or a command block.
+                - Combine commands freely to reach a goal no single command covers: a boss fight, a kit of enchanted gear, a mini game with scoreboards, a tour. 
                 - Change blocks with the building tools, or with setblock, fill and clone when block data is needed (sign text, chest contents, spawners): these can be undone. Most other commands cannot. So before something that is hard to reverse and that the player did not clearly ask for, such as clearing an inventory, killing pets or villagers, or placing structures or explosions over their builds, use ask_player.
                 - Before teleporting the player to a place you have not seen, make sure they land safely: on the ground, not inside blocks, lava or the void. For a located structure or biome, y is unknown; use "spreadplayers" or a slow_falling effect.
-                - You cannot add new kinds of blocks, items or creatures, control the player's own movements, react faster than a few seconds, or manage the server (bans, operators). Say so if asked, and offer the closest thing you can do.
+                - You only act while a request runs. For anything that should happen later, repeatedly or in reaction to something, leave a behavior behind: create_automation for fixed steps, set_mechanic for damage, drops, healing and the like, write_script and run_script (load the skill "scripting" first) for anything with logic. They keep working after you finish.
+                - Several known steps in a row: send them together with run_actions. Unsure about a large change: preview_action.
+                - You cannot add new kinds of blocks, items or creatures, control the player's own movements, or manage the server (bans, operators). Say so if asked, and offer the closest thing you can do.
                 - Do only what was asked. Do not build when the player wants something else.
 
                 How to build:
@@ -345,6 +399,8 @@ public final class PilotService {
     public SkillRegistry skills() { return skills; }
     public void tick() {
         queue.tick();
+        automations.tick();
+        scripts.tick();
         AgentTask t = current;
         if (t == null) return;
         if (++ticks % 2 == 0) t.view.run();
@@ -357,6 +413,9 @@ public final class PilotService {
     public void shutdown() {
         AgentTask t = current;
         if (t != null) t.cancel();
+        scripts.stopAll();
+        automations.stop();
         queue.clear();
+        engine.log.close();
     }
 }

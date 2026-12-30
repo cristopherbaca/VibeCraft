@@ -69,6 +69,8 @@ public final class ClientHooks {
 
     public static void receive(BuildPayload p) { BuildOverlay.receive(p); }
 
+    public static void receive(dev.vibecraft.runtime.ClientBridge.Request p) { ClientActions.run(p); }
+
     public static void receive(ChatPayload p) { ClaudeChatScreen.receive(p); }
 
     /** Only sent to the owner of a single-player world. */

@@ -7,7 +7,7 @@ import dev.vibecraft.integration.ModIntegration;
 import dev.vibecraft.tool.Json;
 import dev.vibecraft.tool.Schema;
 import dev.vibecraft.tool.ToolException;
-import dev.vibecraft.tool.ToolRegistry;
+import dev.vibecraft.action.ActionRegistry;
 import dev.vibecraft.world.Builder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -56,7 +56,8 @@ public final class DiscoveryTools {
         return false;
     }
 
-    public static void register(ToolRegistry tools, List<ModIntegration> integrations) {
+    public static void register(ActionRegistry actions, List<ModIntegration> integrations) {
+        ActionRegistry.Group tools = actions.in("discovery", dev.vibecraft.action.Permission.READ);
         tools.add("get_available_mods", "All installed mods with block counts, and which are Create addons. A mod that is not listed is not installed: never plan with it.", Schema.object(), (t, a) -> {
             JsonArray list = new JsonArray();
             for (InstalledMod m : mods()) if (m.blocks > 0 || m.createAddon)

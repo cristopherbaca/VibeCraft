@@ -8,7 +8,9 @@ import dev.vibecraft.agent.AgentTask;
 import dev.vibecraft.tool.Json;
 import dev.vibecraft.tool.Schema;
 import dev.vibecraft.tool.ToolException;
-import dev.vibecraft.tool.ToolRegistry;
+import dev.vibecraft.action.Action.Trait;
+import dev.vibecraft.action.ActionRegistry;
+import dev.vibecraft.action.Permission;
 import dev.vibecraft.world.Builder;
 import dev.vibecraft.world.WorldTools;
 import dev.ryanhcode.sable.api.block.BlockSubLevelLiftProvider;
@@ -47,14 +49,15 @@ public final class AeronauticsIntegration implements ModIntegration {
     @Override public Set<String> requires() { return Set.of("create", "sable", "simulated", "aeronautics"); }
 
     @Override
-    public void registerTools(ToolRegistry tools) {
+    public void registerActions(ActionRegistry actions) {
+        ActionRegistry.Group read = actions.in("aeronautics", Permission.READ), build = actions.in("aeronautics", Permission.BUILD);
         Schema at = Schema.object().req("assembler", Schema.pos(), "Position of the placed simulated:physics_assembler");
-        tools.add("apply_honey_glue", "Glues all touching blocks (including diagonal edges) in the box for physics vehicles. Unlike super glue it does not affect spinning propellers. "
-                + "Overlap boxes so the whole vehicle is one piece, and keep the ground out of every box.", WorldTools.box(), (t, a) -> CreateIntegration.glue(t, a, b -> new HoneyGlueEntity(t.level, b)));
-        tools.add("analyze_vehicle", "Dry run of the real assembly search from a Physics Assembler: which blocks would become the vehicle, mass, centre of mass, lift surfaces, propellers. "
+        build.add("apply_honey_glue", "Glues all touching blocks (including diagonal edges) in the box for physics vehicles. Unlike super glue it does not affect spinning propellers. "
+                + "Overlap boxes so the whole vehicle is one piece, and keep the ground out of every box.", WorldTools.box(), (t, a) -> CreateIntegration.glue(t, a, b -> new HoneyGlueEntity(t.level, b)), Trait.NEEDS_PLAN);
+        read.add("analyze_vehicle", "Dry run of the real assembly search from a Physics Assembler: which blocks would become the vehicle, mass, centre of mass, lift surfaces, propellers. "
                 + "Fix everything it reports before assembling. If the block count is higher than your design, the glue touches terrain.", at, AeronauticsIntegration::analyze);
-        tools.add("assemble_vehicle", "Pulls the Physics Assembler's lever. On success the blocks become a physics vehicle with its own block coordinates; the reply says how to convert.", at, AeronauticsIntegration::assemble);
-        tools.add("inspect_vehicle", "Observes an assembled vehicle for some ticks: movement, tilt, mass, propeller thrust and rotation problems. Use it to verify real behaviour.",
+        build.add("assemble_vehicle", "Pulls the Physics Assembler's lever. On success the blocks become a physics vehicle with its own block coordinates; the reply says how to convert.", at, AeronauticsIntegration::assemble, Trait.NEEDS_PLAN);
+        read.add("inspect_vehicle", "Observes an assembled vehicle for some ticks: movement, tilt, mass, propeller thrust and rotation problems. Use it to verify real behaviour.",
                 Schema.object().req("vehicle", Schema.string(), "Id returned by assemble_vehicle").opt("ticks", Schema.integer(1, 400), "How long to watch, default 60 (20 per second)"), AeronauticsIntegration::inspect);
     }
 

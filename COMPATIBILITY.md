@@ -26,10 +26,14 @@ Everything except Central Kitchen was started together, as a server and as a cli
 
 Platform of 25 blocks and undo; rejecting bad blocks, positions and tools; cancel part-way and undo; mechanical press turning iron into a sheet; vehicle assembled, pushed by its propeller, removed by undo; schematic save and place; reading all 3,702 blocks of the installed mods; the /vibe commands; the armor set; Superman flight in the real client at 80 blocks a second through two walls and a dive through solid stone, smashing a chest, craters and launched creatures; running, refusing and undoing game commands; items and settings from VibeBuilding; 87,846 blocks built and undone 300 blocks beyond the loaded area; the sword, its shockwave and where its teleport lands; the pickaxe; marking an area with the tablet; every recipe; a Create belt made in two clicks; refusing huge boxes and unloaded areas; and five real AI requests through Claude Code: the platform, a small cabin, a watchtower, a furnished cottage asked for in the Claude window, and (in 2.0) golden apples, two named horses and a sunset. Another request, a 120 by 120 castle, was stopped by the test's 7 minute limit while it was still building.
 
+**Version 4.0.** 45 game tests pass without other mods and with the Create and Aeronautics set, and 59 unit tests. What was tried, with results and limits: [docs/VALIDATION.md](docs/VALIDATION.md).
+
 **Version 3.0.** 37 game tests pass without other mods and with the Create and Aeronautics set. They cover the sword against totems, absorption and resistance, player protection, veins, trees, farming, terrain with undo, bolts, shield, gauntlet, wand, backpack, forge, compass, ability checks, Vibe Mode, the AI chat with fallback, and an outside MCP client. A world saved with 2.0.0 opens with its armor, sword, blocks and chest contents. The provider adapters are tested against simulated services.
 
 ## Not tested yet
 
+- **The new actions of 4.0 with a real AI.** They were driven by an MCP client and by scripts, not by a language model.
+- **4.0 on a dedicated server with other players,** and together with KubeJS.
 - **Real AI services with 3.0.** Claude Code was tried live. No live request was made to the Claude API, OpenAI, Gemini, Ollama or LM Studio.
 - **Storing keys on Windows and Linux.** Only the macOS Keychain was tried.
 - **The equipment with several real players,** and with creatures of other mods that refuse to die.
@@ -43,6 +47,9 @@ Platform of 25 blocks and undo; rejecting bad blocks, positions and tools; cance
 
 ## Known limits
 
+- Undo restores blocks and removes spawned creatures. It does not take back changes to players, existing creatures, time, weather or game rules.
+- `/vibe undo` does not cover what scripts and automations do later on their own.
+- `trigger_world_event` with `break_blocks` cannot be undone.
 - Undo does not take back most commands, nor anything smashed or punched while flying.
 - The AI builds in the dimension the player was in when they asked. After it takes you to another one, make a new request to build there.
 - Undo restores blocks, but not water that has already flowed away from where the AI used a bucket.

@@ -12,7 +12,7 @@ Needs an internet connection for the first build; Gradle downloads Java 21 itsel
 ./gradlew runGameTestServer -Pmods=none -Plive   # real AI request through your own Claude Code
 ```
 
-`./gradlew runClient -Pdemo="Build a cottage"` plays through the armor, the creative tab and a real AI build, and saves screenshots in `run/screenshots`. It uses your plan. With an empty `-Pdemo=` it plays the Superman flight instead, without AI: two walls and a dive through solid stone.
+`./gradlew runClient -Pdemo="Build a cottage"` plays through the armor, the creative tab and a real AI build, and saves screenshots in `run/screenshots`. It uses your plan. `-Pdemo=armor` shows the armor from all sides, by day, at night, and piece by piece on armor stands. `-Pdemo=runtime` checks what needs a real player and client (opt-in, player and client actions, an action from another mod) and logs PASS or FAIL for each. With an empty `-Pdemo=` it plays the Superman flight instead, without AI: two walls and a dive through solid stone.
 
 `-Pmods` is `none`, `create`, `aeronautics` (default) or `all`. Central Kitchen is left out of GameTests because its own test classes need another mod.
 
@@ -20,9 +20,11 @@ Needs an internet connection for the first build; Gradle downloads Java 21 itsel
 
 On a Mac with 8 GB, run one game at a time.
 
-**Textures and item models** are drawn by a script: `python3 tools/textures.py` (plain Python). The armor's shape is in `ui/VibeArmorModel.java`; the script reads it and paints it, so run it after changing a box.
+**Textures and item models** are drawn by a script: `python3 tools/textures.py` (plain Python). The armor's shape is in `ui/VibeArmorModel.java`; the script reads it and paints it, so run it after changing a box. Boxes of a pair are declared once, for the left side, and mirrored.
 
-**Look at everything once:** `./gradlew runClient -Pdemo=gear` takes screenshots of the equipment and all screens. `-Pdemo=open:<world>` opens a saved world and logs what became of its items.
+**Dependencies.** Mozilla Rhino (MPL 2.0, unmodified, from Maven Central) is packed into the JAR. Its version is `rhino_version` in `gradle.properties`.
+
+**Look at everything once:** `./gradlew runClient -Pdemo=gear` takes screenshots of the equipment and all screens. `-Pdemo=open:<world>` opens a saved world and logs what became of its items and which behaviors started.
 
 **How things should look** is written down in [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md). Colors come from `ui/Style.java` and the top of `tools/textures.py`, never from a single screen or item.
 

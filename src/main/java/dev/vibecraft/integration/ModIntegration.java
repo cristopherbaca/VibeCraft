@@ -1,7 +1,7 @@
 package dev.vibecraft.integration;
 
 import com.google.gson.JsonObject;
-import dev.vibecraft.tool.ToolRegistry;
+import dev.vibecraft.action.ActionRegistry;
 import dev.vibecraft.world.BuildHistory;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -11,7 +11,7 @@ import java.util.Set;
 public interface ModIntegration {
     Set<String> requires();
 
-    default void registerTools(ToolRegistry tools) {}
+    default void registerActions(ActionRegistry actions) {}
 
     /** Adds facts the registries do not show, e.g. stress impact or thrust. */
     default void describe(BlockState state, JsonObject out, Set<String> roles) {}

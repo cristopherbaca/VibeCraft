@@ -47,6 +47,7 @@ public final class Builder {
         if (task.placed + plan.size() > task.config.maxBlocksPerTask)
             throw new ToolException("This would pass the limit of " + task.config.maxBlocksPerTask + " blocks for one request.");
         plan.keySet().forEach(task::checkBuild);
+        if (task.preview) return preview(task, plan);
         confirmRemoval(task, plan);
 
         ServerLevel level = task.level;
@@ -108,6 +109,24 @@ public final class Builder {
         if (placed) level.sendParticles(ParticleTypes.END_ROD, pos.getX() + 0.5, pos.getY() + 1, pos.getZ() + 0.5, 1, 0.3, 0.1, 0.3, 0.02);
         SoundType sound = state.getSoundType();
         level.playSound(null, pos, placed ? sound.getPlaceSound() : sound.getBreakSound(), SoundSource.BLOCKS, 0.45f, sound.getPitch() * (0.85f + level.random.nextFloat() * 0.3f));
+    }
+
+    /** What the plan would do, without doing it. */
+    private static JsonObject preview(AgentTask task, Map<BlockPos, BlockState> plan) throws InterruptedException {
+        Map<String, Integer> lost = new java.util.TreeMap<>(), added = new java.util.TreeMap<>();
+        int[] changed = {0};
+        List<Runnable> jobs = new ArrayList<>(plan.size());
+        plan.forEach((pos, state) -> jobs.add(() -> {
+            BlockState now = task.level.getBlockState(pos);
+            if (now == state) return;
+            changed[0]++;
+            if (!now.isAir()) lost.merge(BuiltInRegistries.BLOCK.getKey(now.getBlock()).toString(), 1, Integer::sum);
+            if (!state.isAir()) added.merge(BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString(), 1, Integer::sum);
+        }));
+        task.inTicks(jobs);
+        var box = BoundingBox.encapsulatingPositions(plan.keySet());
+        return Json.object("preview", true, "positions", plan.size(), "would_change", changed[0], "existing_blocks_lost", WorldTools.counts(lost), "blocks_added", WorldTools.counts(added),
+                "from", box.map(b -> new BlockPos(b.minX(), b.minY(), b.minZ())).orElse(null), "to", box.map(b -> new BlockPos(b.maxX(), b.maxY(), b.maxZ())).orElse(null));
     }
 
     /** Counts existing blocks that are not this request's own work, whether they become air or something else. */
