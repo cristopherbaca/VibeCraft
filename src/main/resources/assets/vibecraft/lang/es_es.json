@@ -88,6 +88,8 @@
   "gui.vibecraft.connections.none": "Todavía no hay nada conectado.",
   "gui.vibecraft.settings.title": "Ajustes",
   "gui.vibecraft.settings.active": "Conexión activa",
+  "gui.vibecraft.settings.control": "Control de la IA en este juego",
+  "gui.vibecraft.settings.control.info": "Activado: la IA, los scripts y las automatizaciones pueden actuar en el mundo, dentro de los permisos de config.json. Desactivado: todo se detiene al instante.",
   "gui.vibecraft.settings.auto": "Elegir modelo según la tarea",
   "gui.vibecraft.settings.auto.info": "No: la conexión activa responde todo. Sí: eliges una para cada tipo de petición. Solo responde un modelo.",
   "gui.vibecraft.settings.role.chat": "  Charla",

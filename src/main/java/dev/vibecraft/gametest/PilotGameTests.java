@@ -64,6 +64,7 @@ public final class PilotGameTests {
 
     private static void run(GameTestHelper h, BlockPos o, Script script) {
         PilotService service = VibeCraft.service();
+        service.config.aiControl = true;
         AgentTask task = service.newTask(h.getLevel(), o, Direction.SOUTH, false, m -> { });
         CompletableFuture<Void> f = new CompletableFuture<>();
         Thread.ofPlatform().daemon().start(() -> {

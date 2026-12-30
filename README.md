@@ -12,7 +12,11 @@ An AI agent inside Minecraft, and a set of equipment to match. Press **K** (or t
 
 **Building**, it looks at the terrain, finds out which mods and blocks you have, plans, builds block by block, and checks the result. It knows Create, its addons, and Create Aeronautics vehicles.
 
-**It cannot** invent new kinds of blocks, items or creatures, walk or fight with your character, react within a second, or manage a server (bans, operators).
+**Behavior that stays.** "Give me a jump boost when I use a feather", "ring a bell when a creeper comes near spawn", "no fall damage in this world": the AI writes small scripts, automations and rules that keep working after the request and after a restart. You see what a script may do before it runs, and `/vibe behaviors` lists and stops them. [More](docs/SCRIPTING.md)
+
+**You are in control.** The AI may do nothing until you allow it once. `/vibe off` stops everything immediately, and every kind of action can be allowed, asked about or denied. [Permissions](docs/PERMISSIONS.md)
+
+**It cannot** invent new kinds of blocks, items or creatures, change Java code, walk or fight with your character, or manage a server (bans, operators). [What can change while the game runs](docs/RUNTIME.md#what-can-change-while-the-game-runs)
 
 For Minecraft 1.21.1 with NeoForge 21.1.268 or newer. Create and all addons are optional. VibeCraft is not made or endorsed by Anthropic, OpenAI, Google or any other AI provider.
 
@@ -26,6 +30,9 @@ For Minecraft 1.21.1 with NeoForge 21.1.268 or newer. Create and all addons are 
 | `/vibe use <id>` | Switch to another saved AI |
 | `/vibe private "text"` | Ask only an AI that runs on your computer |
 | `/vibe reconnect`, `/vibe settings` | Check the connection; choose by task, fallbacks, teamwork, outside programs |
+| `/vibe on`, `/vibe off` | Whether the AI may act. Off stops requests, scripts, automations and rules at once |
+| `/vibe behaviors` | What keeps working in this world; add `approve`, `stop` or `remove` and a name |
+| `/vibe history` | The latest actions, and who did them |
 | `/vibe status` | What is running |
 | `/vibe speed instant` | Building speed: `instant`, `normal` or `cinematic` |
 | `/vibe cancel` | Stop; keeps what is built so far |
@@ -52,7 +59,7 @@ The AI builds big unless you ask for something small. One request can place up t
 | Leggings | Speed, faster digging, high jumps |
 | Boots | Flight, no fall damage, high steps, fast swimming |
 
-The suit is nearly black, with thin lights that stay dim until you use it. The full set powers **Vibe Mode**: a field runs over the suit once, its lights brighten, and you are immune to damage, bad effects, knockback and hunger, with 100 health. **V** switches it on and off. The armor is by Cristopher Baca.
+The suit is a matte black exoskeleton: separate plates over a slim flexible layer, with visible joints and pistons at the elbows, hips, knees and ankles, a back unit and an optic beside the visor. Its thin lights stay dim until you use it. The full set powers **Vibe Mode**: a field runs over the suit once, its lights brighten, and you are immune to damage, bad effects, knockback and hunger, with 100 health. **V** switches it on and off. The armor is by Cristopher Baca.
 
 ## Equipment
 
@@ -95,4 +102,5 @@ While the AI is asking something, `/vibe "text"` is your answer.
 
 - [Install and set up](INSTALLATION.md) · [Problems](TROUBLESHOOTING.md) · [What is tested, and what is not](COMPATIBILITY.md)
 - [Security and privacy](SECURITY.md) · [Write your own building guides](SKILLS.md)
+- [How it works, and adding your own actions](docs/RUNTIME.md) · [Scripts](docs/SCRIPTING.md) · [Permissions](docs/PERMISSIONS.md) · [Test report](docs/VALIDATION.md)
 - [Design system](docs/DESIGN_SYSTEM.md) · [Development](DEVELOPMENT.md) · [Architecture](ARCHITECTURE.md)

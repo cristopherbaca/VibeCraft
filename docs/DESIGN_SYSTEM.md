@@ -24,7 +24,7 @@ One accent per element. No gradients between accents, no moving borders.
 
 ## The status triad
 
-Three single lights in a row, cyan, blue, violet, are the signature. They sit in the header of every screen, on the temple of the helmet and on the body of every tool. They are the only place where all three colors meet.
+Three single lights in a row, cyan, blue, violet, are the signature. They sit in the header of every screen, on the temple of the helmet, down the spine of the armor and on the body of every tool. They are the only place where all three colors meet.
 
 ## Materials
 
@@ -33,7 +33,7 @@ Three single lights in a row, cyan, blue, violet, are the signature. They sit in
 | Shell, matte black composite | Outer plates, bodies of tools |
 | Graphite, smooth and slightly lighter | Joints, guards, second layer |
 | Weave, darkest | Flexible parts, grips |
-| Metal, dark and brushed | Working edges only: blades, tips |
+| Metal, dark and brushed | Working edges and moving parts: blades, tips, pistons, bearings, soles |
 | Glass, midnight blue | Visor, screens, crystals |
 
 Surfaces are matte. A single lighter pixel marks an upper edge; nothing is chrome, gold or white.
@@ -41,8 +41,12 @@ Surfaces are matte. A single lighter pixel marks an upper edge; nothing is chrom
 ## Light
 
 - Light shows a function: an edge that cuts, a core that runs, a sole that lifts. If it shows nothing, it is off.
-- One pixel wide on items, half a model unit on armor. Never a filled surface.
+- One pixel wide on items, a quarter of a model unit on armor. Never a filled surface.
 - At rest the armor's lines are dim. They brighten while flying, and briefly when Vibe Mode starts.
+
+## Armor
+
+An exoskeleton, not a knight and not a robot. Three layers: the weave lies close to the body; plates stand off it, each with a gap to the next; joints, pistons and the back unit show in between. Mass sits at the shoulders, forearms and shins. Waist, upper arms and ankles stay slim, and nothing is wider than the shoulders. Each limb has at most one light on each plate, and no light curves like a smile. The optic beside the visor is on the right only.
 
 ## Equipment
 

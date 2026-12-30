@@ -1,10 +1,16 @@
 # Security and privacy
 
-**What the AI can do.** Only call the tools in `ToolRegistry`: read the world near you, your status and inventory, nearby creatures, look up blocks, recipes and mods, place and remove blocks, click blocks, run game commands, and read or write schematics by name. There is no tool for shell commands, files or Java code.
+**Off until you allow it.** The first request asks whether the AI may act. `/vibe off` stops requests, scripts, automations, rules and outside programs at once. Each permission and each action can be allowed, asked about or denied: [docs/PERMISSIONS.md](docs/PERMISSIONS.md).
+
+**What the AI can do.** Only what is in `ActionRegistry`: read and change the world near you, players, creatures, time and weather, look up blocks, recipes and mods, run game commands, read or write schematics by name, turn your camera and save a screenshot in your own screenshots folder, and write scripts. There is no action for shell commands, other files or Java code.
+
+**Scripts** run in Mozilla Rhino without access to Java, files, processes or the network, with declared permissions and time limits, and only after you approved that exact version. They are limited, not perfectly isolated: they share the game's memory, and one with the permission `commands` can do nearly everything the AI can. Details: [docs/SCRIPTING.md](docs/SCRIPTING.md#what-keeps-a-script-inside). Scripts in a world from someone else do not start on their own.
+
+**Log.** `logs/vibecraft/actions.jsonl` records every action with its caller, arguments (shortened) and result. It stays on your computer; turn it off with `actionLog`.
 
 **Game commands** run with the permission of a command block (level 2; `/tick` is the one exception). Server administration needs more: operators, bans, kicks, the whitelist, saving and stopping. The AI cannot use `/vibe` either, so it cannot answer its own questions. Commands of other mods are available when those mods allow level 2.
 
-**Checks on every call**, whatever the AI sends: argument types and ranges, block ids and properties against the live registry, build radius, block limits. Areas that are not loaded are refused. When one request would remove or replace more than 8,000 existing blocks, you are asked first. You are also asked before `/kill` hits more than 50 entities, or any player, pet or named creature. **Since version 2.0 the AI may use lava, fire, explosives, spawn eggs and command blocks**, and what those destroy cannot be undone. Keep a backup of worlds you care about.
+**Checks on every call**, whatever the AI sends: size, rate, permission, argument types and ranges, block ids and properties against the live registry, build radius, block limits. Areas that are not loaded are refused. When one request would remove or replace more than 8,000 existing blocks, you are asked first. You are also asked before `/kill` hits more than 50 entities, or any player, pet or named creature. **Since version 2.0 the AI may use lava, fire, explosives, spawn eggs and command blocks**, and what those destroy cannot be undone. Keep a backup of worlds you care about.
 
 **Who may use it.** The owner of a single-player world, and operators on servers.
 

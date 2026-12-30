@@ -12,7 +12,9 @@ import dev.vibecraft.agent.AgentTask;
 import dev.vibecraft.tool.Json;
 import dev.vibecraft.tool.Schema;
 import dev.vibecraft.tool.ToolException;
-import dev.vibecraft.tool.ToolRegistry;
+import dev.vibecraft.action.Action.Trait;
+import dev.vibecraft.action.ActionRegistry;
+import dev.vibecraft.action.Permission;
 import dev.vibecraft.world.Builder;
 import dev.vibecraft.world.WorldTools;
 import net.minecraft.commands.CommandSource;
@@ -73,21 +75,22 @@ public final class GameTools {
         if (summoning != null && e.getLevel() == summoning.level && !e.loadedFromDisk() && !(e.getEntity() instanceof Player)) summoning.history.spawned(e.getEntity());
     }
 
-    public static void register(ToolRegistry tools) {
-        tools.add("run_commands", "Runs Minecraft commands in order, as the player and from the player's position (@s, ~ ~ ~ and ^ ^ ^ work), even in survival worlds without cheats. Returns each command's output. "
+    public static void register(ActionRegistry actions) {
+        ActionRegistry.Group read = actions.in("game", Permission.READ);
+        actions.in("game", Permission.COMMANDS).add("run_commands", "Runs Minecraft commands in order, as the player and from the player's position (@s, ~ ~ ~ and ^ ^ ^ work), even in survival worlds without cheats. Returns each command's output. "
                         + "This is how you do everything that is not building: give, tp, summon, effect, enchant, gamemode, time, weather, gamerule, difficulty, xp, attribute, item, data, locate, place, "
                         + "function, scoreboard, bossbar, title, particle, playsound, and the commands of installed mods. Server administration is not available. Check unfamiliar syntax with get_command_help.",
-                Schema.object().req("commands", Schema.array(Schema.string(), 50), "The leading / is optional"), GameTools::run);
-        tools.add("get_command_help", "Exact syntax of a command in this game, including commands from mods. Without 'command': the names of all commands.",
+                Schema.object().req("commands", Schema.array(Schema.string(), 50), "The leading / is optional"), GameTools::run, Trait.GUARDS_ITSELF, Trait.DESTRUCTIVE);
+        read.add("get_command_help", "Exact syntax of a command in this game, including commands from mods. Without 'command': the names of all commands.",
                 Schema.object().opt("command", Schema.string(), "e.g. \"effect\" or \"effect give\""), GameTools::help);
-        tools.add("get_player_status", "The player right now: position, dimension, health, food, level, game mode, effects, worn and carried items, what they look at, plus time, weather and difficulty.",
+        read.add("get_player_status", "The player right now: position, dimension, health, food, level, game mode, effects, worn and carried items, what they look at, plus time, weather and difficulty.",
                 Schema.object(), (t, a) -> t.onServer(() -> status(t)));
-        tools.add("find_entities", "Creatures, items and other entities near the player: totals per type, and the nearest ones with position, health and UUID (usable as a command target).",
+        read.add("find_entities", "Creatures, items and other entities near the player: totals per type, and the nearest ones with position, health and UUID (usable as a command target).",
                 Schema.object().opt("radius", Schema.integer(1, 256), "Default 64").opt("type", Schema.string(), "Entity id, e.g. minecraft:villager"), (t, a) -> t.onServer(() -> entities(t, a)));
-        tools.add("search_registry", "Finds ids by part of their name, including those from mods. Use it before giving, summoning or locating something you are not sure exists.",
+        read.add("search_registry", "Finds ids by part of their name, including those from mods. Use it before giving, summoning or locating something you are not sure exists.",
                 Schema.object().req("registry", Schema.oneOf("item", "entity_type", "mob_effect", "enchantment", "attribute", "potion", "worldgen/biome", "worldgen/structure", "sound_event", "particle_type", "dimension"), "")
                         .req("query", Schema.string(), "Part of the id; empty for everything"), (t, a) -> t.onServer(() -> search(t, a)));
-        tools.add("wait", "Lets the game run for a while, for example before checking a result. 20 ticks are one second.", Schema.object().req("ticks", Schema.integer(1, 1200), ""), (t, a) -> {
+        read.add("wait", "Lets the game run for a while, for example before checking a result. 20 ticks are one second.", Schema.object().req("ticks", Schema.integer(1, 1200), ""), (t, a) -> {
             t.sleepTicks(a.get("ticks").getAsInt());
             return Json.object("ok", true);
         });

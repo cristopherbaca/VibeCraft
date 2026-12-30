@@ -30,7 +30,13 @@ public final class ClientDemo {
 
     private ClientDemo() {}
 
-    public static void init() { if (PROMPT != null) NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> tick(Minecraft.getInstance())); }
+    public static void init() {
+        if (PROMPT == null) return;
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> tick(Minecraft.getInstance()));
+        // The way another mod adds an action.
+        if (PROMPT.equals("runtime")) NeoForge.EVENT_BUS.addListener((dev.vibecraft.action.RegisterActionsEvent e) -> e.registry().in("demo", dev.vibecraft.action.Permission.READ)
+                .add("demo_double", "Doubles a number", dev.vibecraft.tool.Schema.object().req("n", dev.vibecraft.tool.Schema.integer(0, 100), ""), (t, a) -> dev.vibecraft.tool.Json.object("result", a.get("n").getAsInt() * 2)));
+    }
 
     private static void tick(Minecraft mc) {
         if (mc.player == null) {
@@ -56,6 +62,7 @@ public final class ClientDemo {
                 VibeCraft.LOGGER.info("[demo] old world: {}, Vibe Mode {}", found, dev.vibecraft.item.VibeMode.isActive(p));
             });
             if (ticks == 60) shot(mc, "old-world");
+            if (ticks == 60) VibeCraft.LOGGER.info("[demo] behaviors after the restart: {} {}", VibeCraft.service().scripts.list(), VibeCraft.service().automations.list());
             if (ticks == 70) mc.stop();
             return;
         }
@@ -67,6 +74,8 @@ public final class ClientDemo {
             p.setItemSlot(EquipmentSlot.FEET, VibeGear.BOOTS.toStack());
             p.setItemSlot(EquipmentSlot.MAINHAND, VibeGear.SWORD.toStack());
         });
+        if (PROMPT.equals("runtime")) { if (ticks == 60) Thread.ofPlatform().daemon().start(() -> runtime(mc, server)); return; }
+        if (PROMPT.equals("armor")) { inspect(mc, server); return; }
         if (ticks == 60) mc.options.fov().set(42);
         if (ticks == 60) mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
         if (ticks == 90) shot(mc, "armor");
@@ -119,6 +128,104 @@ public final class ClientDemo {
         if (ticks == busySince + 25) { mc.setScreen(null); mc.options.hideGui = true; }
         if (ticks == busySince + 60) shot(mc, "result");
         if (ticks == busySince + 70) mc.stop();
+    }
+
+    /** What needs a real player and a real client: the opt-in, player actions, client actions, and behavior that outlives the world. */
+    private static void runtime(Minecraft mc, net.minecraft.server.MinecraftServer server) {
+        var service = VibeCraft.service();
+        var sp = server.getPlayerList().getPlayers().getFirst();
+        boolean before = service.config.aiControl, confirm = service.config.confirmScripts;
+        java.util.function.BiConsumer<String, Boolean> check = (what, ok) -> VibeCraft.LOGGER.info("[demo] {} {}", ok ? "PASS" : "FAIL", what);
+        java.util.function.BiFunction<String, Object[], com.google.gson.JsonObject> call = (name, args) -> {
+            var r = service.engine.execute(service.backgroundTask(sp.serverLevel(), sp.blockPosition(), sp.getUUID(), dev.vibecraft.runtime.Source.AGENT, "demo"), name, dev.vibecraft.tool.Json.object(args));
+            String text = r.json().toString();
+            VibeCraft.LOGGER.info("[demo] {} -> {}", name, text.substring(0, Math.min(300, text.length())));
+            return r.json().isJsonObject() ? r.json().getAsJsonObject() : new com.google.gson.JsonObject();
+        };
+        java.util.function.Consumer<String> command = c -> { server.submit(() -> server.getCommands().performPrefixedCommand(sp.createCommandSourceStack().withPermission(4), c)).join(); };
+        try {
+            command.accept("vibe off");
+            check.accept("off blocks everything", call.apply("get_player_context", new Object[0]).toString().contains("ai_control_off"));
+            command.accept("vibe \"hello\"");
+            command.accept("vibe \"no\"");
+            check.accept("a no keeps it off", !service.config.aiControl && service.current() == null);
+            command.accept("vibe on");
+            check.accept("on", service.config.aiControl);
+            check.accept("an action of another mod", call.apply("demo_double", new Object[]{"n", 21}).get("result").getAsInt() == 42);
+            var state = call.apply("modify_player", new Object[]{"attributes", com.google.gson.JsonParser.parseString("[{id:'minecraft:player.block_interaction_range',value:9}]"), "effects", com.google.gson.JsonParser.parseString("[{id:'speed',level:2,seconds:60}]"), "food", 7, "walk_speed", 0.15});
+            check.accept("modify_player", sp.blockInteractionRange() >= 9 && sp.hasEffect(net.minecraft.world.effect.MobEffects.MOVEMENT_SPEED) && sp.getFoodData().getFoodLevel() == 7 && state.has("attributes"));
+            call.apply("give_items", new Object[]{"items", com.google.gson.JsonParser.parseString("[{id:'minecraft:diamond',count:70}]")});
+            check.accept("give_items", sp.getInventory().countItem(net.minecraft.world.item.Items.DIAMOND) == 70);
+            call.apply("set_player_slot", new Object[]{"equipment", "offhand", "id", "minecraft:torch", "count", 3});
+            check.accept("set_player_slot", sp.getOffhandItem().is(net.minecraft.world.item.Items.TORCH));
+            check.accept("teleport refuses walls", call.apply("teleport_player", new Object[]{"to", sp.blockPosition().below(1)}).has("error"));
+            var to = sp.blockPosition().offset(10, 0, 0);
+            call.apply("teleport_player", new Object[]{"to", to});
+            check.accept("teleport_player", sp.blockPosition().equals(to));
+            var pig = java.util.UUID.fromString(call.apply("spawn_entities", new Object[]{"type", "minecraft:pig", "at", to.offset(12, 0, 0), "behavior", "follow"}).getAsJsonArray("spawned").get(0).getAsString());
+            Thread.sleep(6000);
+            check.accept("a creature follows", server.submit(() -> sp.serverLevel().getEntity(pig).distanceTo(sp) < 6).join());
+            check.accept("send_message", call.apply("send_message", new Object[]{"text", "Hello", "style", "title"}).get("sent_to").getAsInt() == 1);
+            check.accept("get_client_view", call.apply("get_client_view", new Object[0]).get("camera").getAsString().equals("first_person"));
+            call.apply("set_client_view", new Object[]{"camera", "behind", "hud", false});
+            check.accept("set_client_view", mc.options.getCameraType() == CameraType.THIRD_PERSON_BACK && mc.options.hideGui);
+            check.accept("take_screenshot", java.nio.file.Files.size(mc.gameDirectory.toPath().resolve(call.apply("take_screenshot", new Object[]{"name", "demo"}).get("file").getAsString())) > 1000);
+            service.config.confirmScripts = false;
+            call.apply("write_script", new Object[]{"id", "demo_timer", "description", "Counts", "permissions", new com.google.gson.JsonArray(), "source", "vibe.every(20, () => vibe.store.set('n', vibe.store.get('n', 0) + 1))"});
+            check.accept("script runs", call.apply("run_script", new Object[]{"id", "demo_timer"}).get("keeps_running").getAsBoolean());
+            call.apply("set_mechanic", new Object[]{"id", "demo_rule", "description", "No fall damage", "mechanic", "fall_damage", "factor", 0});
+            for (String c : new String[]{"vibe behaviors", "vibe history", "vibe status"}) command.accept(c);
+            Thread.sleep(1000);
+            mc.execute(() -> { mc.options.hideGui = false; mc.options.setCameraType(CameraType.FIRST_PERSON); mc.setScreen(new net.minecraft.client.gui.screens.ChatScreen("")); });
+            Thread.sleep(1000);
+            mc.execute(() -> shot(mc, "commands"));
+            Thread.sleep(500);
+        } catch (Exception e) { VibeCraft.LOGGER.error("[demo] FAIL", e); }
+        finally {
+            service.config.confirmScripts = confirm;
+            if (!before) VibeCraft.LOGGER.info("[demo] AI control was off before; it stays on in this run folder");
+            mc.execute(mc::stop);
+        }
+    }
+
+    /** Player, and each piece alone on an armor stand, from all sides, by day and at night. */
+    private static void inspect(Minecraft mc, net.minecraft.server.MinecraftServer server) {
+        int t = ticks - 60;
+        if (t == 0) {
+            mc.options.fov().set(38);
+            mc.options.hideGui = true;
+            server.execute(() -> {
+                var p = server.getPlayerList().getPlayers().getFirst();
+                var level = p.serverLevel();
+                var pieces = java.util.List.of(VibeGear.HELMET, VibeGear.CHESTPLATE, VibeGear.LEGGINGS, VibeGear.BOOTS);
+                for (int i = 0; i < 5; i++) {
+                    var stand = new net.minecraft.world.entity.decoration.ArmorStand(level, 20.5 + 1.5 * i, p.getY(), 20.5);
+                    for (int k = 0; k < 4; k++) if (i == k || i == 4) stand.setItemSlot(EquipmentSlot.values()[5 - k], pieces.get(k).toStack());
+                    stand.setYRot(160);
+                    level.addFreshEntity(stand);
+                }
+            });
+        }
+        if (t < 0) return;
+        int view = t / 14;
+        String[] names = {"front", "front-left", "side", "back-left", "back", "night", "to-the-stands", "stands", "calm"};
+        if (view >= names.length) { mc.stop(); return; }
+        if (t % 14 == 0) {
+            if (view < 6) mc.options.setCameraType(view < 2 || view == 5 ? CameraType.THIRD_PERSON_FRONT : CameraType.THIRD_PERSON_BACK);
+            server.execute(() -> {
+                var p = server.getPlayerList().getPlayers().getFirst();
+                p.serverLevel().setDayTime(view == 4 ? 16000 : 5000);
+                if (view == 6) p.teleportTo(p.serverLevel(), 23.5, p.getY(), 14.5, 0, 8);
+            });
+            if (view == 6) mc.options.setCameraType(CameraType.FIRST_PERSON);
+            if (view == 8) mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+        }
+        // The camera follows the head, so the body is turned against it.
+        float[] turn = {0, 40, 90, 40, 0, 40, 0, 0, -35};
+        mc.player.setXRot(view == 6 || view == 7 ? 8 : 14);
+        mc.player.setYBodyRot(mc.player.getYRot() + turn[view]);
+        mc.player.yBodyRotO = mc.player.yBodyRot;
+        if (t % 14 == 12) shot(mc, "inspect-" + names[view]);
     }
 
     private static final java.util.List<String> HELD = java.util.List.of("vibe_axe", "vibe_bow", "vibe_crossbow", "vibe_shield", "vibe_staff", "vibe_gauntlet"), SCREENS = java.util.List.of("setup", "connections", "settings", "gear", "navigator", "chat", "picker", "models", "backpack", "forge");

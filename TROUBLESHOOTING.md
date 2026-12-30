@@ -3,6 +3,9 @@
 | Problem | Fix |
 |---|---|
 | "VibeCraft is not set up yet" | `/vibe setup` |
+| "AI control is off" | Answer yes, or `/vibe on`. After an update to 4.0 you are asked once. |
+| "... is not allowed here" | An entry in `config/vibecraft/config.json` denies it, or a word there is misspelled. See [permissions](docs/PERMISSIONS.md). |
+| A script or automation does nothing | `/vibe behaviors` shows whether it runs. New, changed or copied ones need `/vibe behaviors approve <id>`. Ask the AI to inspect it; it can read the script's log. |
 | The key is rejected | Create a new key and save it in `/vibe setup`. Check that the API account has credit. |
 | "Claude Code could not use the building tools" | Update Claude Code; check that security software allows local connections to 127.0.0.1. |
 | Claude Code stops without an answer | Run `claude` in Terminal and sign in. |

@@ -96,8 +96,12 @@ public final class ExternalMcp implements ToolRunner, AutoCloseable {
 
     @Override public JsonArray definitions() { return service.runner(null).definitions(); }
 
+    @Override public JsonObject annotations(String name) { return service.runner(null).annotations(name); }
+
     @Override
     public synchronized Result run(String name, JsonObject input) {
+        try { service.engine.checkControl(dev.vibecraft.runtime.Source.EXTERNAL); }
+        catch (dev.vibecraft.tool.ToolException e) { return new Result(dev.vibecraft.runtime.ActionResult.error(e.code(), e.getMessage()).json().toString(), true); }
         AgentTask task;
         try { task = session(); }
         catch (AiException e) { return new Result(e.getMessage(), true); }
@@ -116,6 +120,7 @@ public final class ExternalMcp implements ToolRunner, AutoCloseable {
             AgentTask t = service.newTask(p.serverLevel(), p.blockPosition(), p.getDirection(), readOnly, m -> game.execute(() -> p.sendSystemMessage(Component.literal(m))));
             t.playerId = p.getUUID();
             t.planned = true;
+            t.source = dev.vibecraft.runtime.Source.EXTERNAL;
             p.displayClientMessage(Component.translatable("message.vibecraft.mcp_session"), true);
             return t;
         }).get(10, TimeUnit.SECONDS);

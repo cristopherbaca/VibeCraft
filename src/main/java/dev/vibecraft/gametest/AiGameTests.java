@@ -43,6 +43,7 @@ public final class AiGameTests {
             x.close();
         });
         server.start();
+        VibeCraft.service().config.aiControl = true;
         var all = VibeCraft.connections();
         all.save(connection("gametest-down", 1), null);
         all.save(connection("gametest-up", server.getAddress().getPort()), null);

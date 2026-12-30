@@ -36,14 +36,19 @@ public final class VibeCraft {
                 .playToClient(ChatPayload.TYPE, ChatPayload.CODEC, (p, ctx) -> ClientHooks.receive(p))
                 .playToServer(dev.vibecraft.item.Abilities.Change.TYPE, dev.vibecraft.item.Abilities.Change.CODEC, (p, ctx) -> dev.vibecraft.item.Abilities.change(ctx.player(), p))
                 .playToServer(dev.vibecraft.item.Navigator.Action.TYPE, dev.vibecraft.item.Navigator.Action.CODEC, (p, ctx) -> dev.vibecraft.item.Navigator.act(ctx.player(), p))
+                .playToClient(dev.vibecraft.runtime.ClientBridge.Request.TYPE, dev.vibecraft.runtime.ClientBridge.Request.CODEC, (p, ctx) -> ClientHooks.receive(p))
+                .playToServer(dev.vibecraft.runtime.ClientBridge.Reply.TYPE, dev.vibecraft.runtime.ClientBridge.Reply.CODEC, (p, ctx) -> dev.vibecraft.runtime.ClientBridge.receive(ctx.player(), p))
                 .playToServer(SmashPayload.TYPE, SmashPayload.CODEC, (p, ctx) -> { if (ctx.player() instanceof net.minecraft.server.level.ServerPlayer player) Superman.smash(player, p); }));
         VibeGear.register(modBus);
         Superman.register();
         NeoForge.EVENT_BUS.addListener(GameTools::onJoin);
+        NeoForge.EVENT_BUS.addListener(dev.vibecraft.game.EntityBehaviors::onJoin);
+        dev.vibecraft.runtime.GameEvents.listen();
+        dev.vibecraft.runtime.Mechanics.listen();
         NeoForge.EVENT_BUS.addListener(ClaudeCommand::register);
         NeoForge.EVENT_BUS.addListener((ServerStartedEvent e) -> {
             dev.vibecraft.item.GearPolicy.load(net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get().resolve("vibecraft/equipment.json"));
-            try { service = new PilotService(); }
+            try { service = new PilotService(e.getServer()); }
             catch (IOException | java.io.UncheckedIOException ex) { LOGGER.error("VibeCraft could not start", ex); }
             dev.vibecraft.mcp.ExternalMcp.apply(e.getServer(), service, connections());
         });

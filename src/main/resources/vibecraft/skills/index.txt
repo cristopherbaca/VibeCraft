@@ -10,3 +10,4 @@ aeronautics-vehicle-builder
 aeronautics-aircraft-builder
 aeronautics-helicopter-builder
 aeronautics-airship-builder
+scripting

@@ -32,11 +32,11 @@ Put the JAR on the server and on every player's computer. Start it once, then wr
 
 ## Outside programs (MCP)
 
-In *Settings* you can let MCP clients on the same computer use the game's tools: only look, or also build. It is off at first. *Copy access* puts the address and key on your clipboard for your client. The port is `externalMcpPort` in `connections.json`.
+In *Settings* you can let MCP clients on the same computer use the game's tools: only look, or also build. It is off at first, and it needs AI control to be on (`/vibe on`). *Copy access* puts the address and key on your clipboard for your client. The port is `externalMcpPort` in `connections.json`.
 
 ## Settings
 
-`config/vibecraft/config.json`: effort, turn limit, build radius, block limits, blocks per tick, confirmation threshold, permission level, progress messages. `config/vibecraft/equipment.json`: what the equipment may do, protected blocks, and permission levels. Restart the world after editing.
+`config/vibecraft/config.json`: effort, turn limit, build radius, block limits, blocks per tick, confirmation threshold, permission level, progress messages, and what the AI may do ([permissions and limits](docs/PERMISSIONS.md)). `config/vibecraft/equipment.json`: what the equipment may do, protected blocks, and permission levels. Restart the world after editing.
 
 ## Coming from VibeCreator, VibeBuilding or CreatePilot
 

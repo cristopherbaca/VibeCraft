@@ -70,7 +70,7 @@ public final class McpServer implements AutoCloseable {
             JsonObject request;
             try {
                 request = JsonParser.parseString(new String(body, StandardCharsets.UTF_8)).getAsJsonObject();
-            } catch (RuntimeException e) {
+            } catch (RuntimeException | StackOverflowError e) {
                 status(x, 400);
                 return;
             }
@@ -78,7 +78,11 @@ public final class McpServer implements AutoCloseable {
             JsonObject response = new JsonObject();
             response.addProperty("jsonrpc", "2.0");
             response.add("id", request.get("id"));
-            dispatch(request, response);
+            try { dispatch(request, response); }
+            catch (RuntimeException e) { // fields of the wrong type
+                response.remove("result");
+                response.add("error", error(-32602, "Invalid request: " + e.getMessage()));
+            }
             byte[] out = response.toString().getBytes(StandardCharsets.UTF_8);
             x.getResponseHeaders().set("Content-Type", "application/json");
             x.sendResponseHeaders(200, out.length);
@@ -107,6 +111,8 @@ public final class McpServer implements AutoCloseable {
                 for (JsonElement e : tools.definitions()) {
                     JsonObject t = e.getAsJsonObject().deepCopy();
                     t.add("inputSchema", t.remove("input_schema"));
+                    JsonObject facts = tools.annotations(t.get("name").getAsString());
+                    if (facts != null) t.add("annotations", facts);
                     list.add(t);
                 }
                 result.add("tools", list);
@@ -123,14 +129,18 @@ public final class McpServer implements AutoCloseable {
                 result.addProperty("isError", r.error());
             }
             default -> {
-                JsonObject error = new JsonObject();
-                error.addProperty("code", -32601);
-                error.addProperty("message", "Method not found");
-                response.add("error", error);
+                response.add("error", error(-32601, "Method not found"));
                 return;
             }
         }
         response.add("result", result);
+    }
+
+    private static JsonObject error(int code, String message) {
+        JsonObject o = new JsonObject();
+        o.addProperty("code", code);
+        o.addProperty("message", message);
+        return o;
     }
 
     private static void status(HttpExchange x, int code) throws IOException { x.sendResponseHeaders(code, -1); }

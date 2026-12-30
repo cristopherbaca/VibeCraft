@@ -58,6 +58,18 @@ public final class AgentTask {
     /** Who asked, or null for the console. */
     public volatile java.util.UUID playerId;
     public final long startedNanos = System.nanoTime();
+    /** Who acts. Decides which checks apply, and whether anybody can be asked. */
+    public volatile dev.vibecraft.runtime.Source source = dev.vibecraft.runtime.Source.AGENT;
+    /** Shown in the action log, e.g. the name of a script. */
+    public volatile String actor = "";
+    /** Permissions set to "ask" that the player has granted for this task. */
+    public final java.util.Set<dev.vibecraft.action.Permission> granted = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** What a script declared it needs; null for no such limit. */
+    public volatile java.util.Set<dev.vibecraft.action.Permission> allowed;
+    /** While set, {@link dev.vibecraft.world.Builder} only counts what it would change. */
+    public volatile boolean preview;
+    /** When the running action has to be finished, as System.nanoTime(); 0 for no limit. */
+    private volatile long deadline;
 
     public AgentTask(ServerLevel level, BlockPos origin, Direction facing, PilotConfig config, TickQueue queue, boolean readOnly, Consumer<String> chat) {
         this.level = level;
@@ -78,12 +90,32 @@ public final class AgentTask {
     public boolean isCancelled() { return cancelled; }
 
     /** Runs on the server thread and waits for the result. */
-    public <T> T onServer(Supplier<T> work) throws InterruptedException { return await(level.getServer().submit(work)); }
+    public <T> T onServer(Supplier<T> work) throws InterruptedException {
+        long until = deadline;
+        // Work that is still waiting for a busy server when the time is up must not happen afterwards.
+        return await(level.getServer().submit(() -> { if (cancelled || passed(until)) throw new java.util.concurrent.CancellationException(); return work.get(); }));
+    }
+
+    private static boolean passed(long until) { return until != 0 && System.nanoTime() - until > 0; }
+
+    public interface Work<T> { T run() throws Exception; }
+
+    /** Runs one action with a time limit; inside another action the earlier limit counts. Waiting for the player's answer does not. */
+    public <T> T within(int seconds, Work<T> work) throws Exception {
+        long before = deadline, mine = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
+        deadline = before != 0 && before - mine < 0 ? before : mine;
+        try { return work.run(); } finally { deadline = before; }
+    }
+
+    private ToolException timeout() { return new ToolException("timeout", "This took too long and was stopped. What was already done stays. Split it into smaller steps."); }
 
     /** Runs many small jobs spread over ticks and waits for all of them. */
     public void inTicks(List<Runnable> jobs) throws InterruptedException { inTicks(jobs, Integer.MAX_VALUE); }
 
-    public void inTicks(List<Runnable> jobs, int pace) throws InterruptedException { await(queue.submit(jobs, this::isCancelled, pace)); }
+    public void inTicks(List<Runnable> jobs, int pace) throws InterruptedException { 
+        long until = deadline;
+        await(queue.submit(jobs, () -> cancelled || passed(until), pace));
+    }
 
     private <T> T await(CompletableFuture<T> future) throws InterruptedException {
         while (true) {
@@ -91,9 +123,12 @@ public final class AgentTask {
                 return future.get(200, TimeUnit.MILLISECONDS);
             } catch (TimeoutException e) {
                 if (cancelled || !level.getServer().isRunning()) throw new InterruptedException();
+                if (passed(deadline)) throw timeout();
             } catch (java.util.concurrent.CancellationException e) {
+                if (!cancelled && passed(deadline)) throw timeout();
                 throw new InterruptedException();
             } catch (ExecutionException e) {
+                if (e.getCause() instanceof java.util.concurrent.CancellationException) { if (!cancelled && passed(deadline)) throw timeout(); throw new InterruptedException(); }
                 Throwable cause = e.getCause() instanceof CompletionException c && c.getCause() != null ? c.getCause() : e.getCause();
                 if (cause instanceof RuntimeException r) throw r;
                 throw new IllegalStateException(cause);
@@ -106,6 +141,7 @@ public final class AgentTask {
         long giveUp = System.nanoTime() + TimeUnit.SECONDS.toNanos(30 + ticks / 5);
         while (onServer(level::getGameTime) < end) {
             if (cancelled) throw new InterruptedException();
+            if (passed(deadline)) throw timeout();
             if (System.nanoTime() > giveUp) return; // time stands still, e.g. after /tick freeze
             Thread.sleep(50);
         }
@@ -113,6 +149,8 @@ public final class AgentTask {
 
     /** Asks the player something. Returns null when there is no answer within five minutes. */
     public String ask(String question) throws InterruptedException {
+        if (source.isUnattended()) throw new ToolException("permission_denied", "This needs the player's answer, and nobody can be asked in the background: " + question);
+        long asked = System.nanoTime();
         say(question);
         waiting = true;
         try {
@@ -124,6 +162,7 @@ public final class AgentTask {
             return null;
         } finally {
             waiting = false;
+            if (deadline != 0) deadline += System.nanoTime() - asked;
         }
     }
 
@@ -213,7 +252,14 @@ public final class AgentTask {
         killingApproved = true;
     }
 
-    private boolean confirmed(String question) throws InterruptedException {
+    /** For permissions the owner set to "ask". Once per task. */
+    public void requestPermission(dev.vibecraft.action.Permission p) throws InterruptedException {
+        if (granted.contains(p)) return;
+        if (!confirmed("VibeCraft asks for the permission to " + p.meaning + ". Allow it for this request? Answer yes or no.")) throw new ToolException("permission_denied", "The player did not allow this: " + p.key() + ". Choose another way or stop.");
+        granted.add(p);
+    }
+
+    public boolean confirmed(String question) throws InterruptedException {
         String a = ask(question);
         return a != null && a.strip().toLowerCase(java.util.Locale.ROOT).matches("(y|yes|s|si|s\u00ed|ok|sure|confirm|dale)[.! ]*");
     }
