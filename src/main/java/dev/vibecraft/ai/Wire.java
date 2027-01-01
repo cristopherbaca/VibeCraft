@@ -36,6 +36,14 @@ final class Wire {
     static Integer num(JsonObject o, String key) { return o != null && o.has(key) && o.get(key).isJsonPrimitive() && o.getAsJsonPrimitive(key).isNumber() ? Integer.valueOf(o.get(key).getAsInt()) : null; }
     static Boolean bool(JsonObject o, String key) { return o != null && o.has(key) && o.get(key).isJsonPrimitive() ? Boolean.valueOf(o.get(key).getAsBoolean()) : null; }
 
+    /** What the model reads about a tool result. */
+    static String content(ToolRunner.Result r) { return (r.error() ? "Error: " : "") + r.text(); }
+
+    /** For services that know only these three levels. */
+    static String effort(AiBackend.Request r) { return r.effort().matches("low|medium") ? r.effort() : "high"; }
+
+    static AiException declined() { return new AiException("The model declined this request. Try rephrasing it."); }
+
     /** Tool definitions as {type: function, function: {...}}, the form most services share. */
     static JsonArray functions(JsonArray tools) {
         JsonArray out = new JsonArray();

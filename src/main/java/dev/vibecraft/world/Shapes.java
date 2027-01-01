@@ -15,19 +15,22 @@ public final class Shapes {
     public static <T> Map<BlockPos, T> plan(BoundingBox b, String mode, boolean shell, T block, T air) {
         Map<BlockPos, T> out = new LinkedHashMap<>();
         for (int y = b.minY(); y <= b.maxY(); y++) for (int z = b.minZ(); z <= b.maxZ(); z++) for (int x = b.minX(); x <= b.maxX(); x++) {
-            boolean ex = x == b.minX() || x == b.maxX(), ey = y == b.minY() || y == b.maxY(), ez = z == b.minZ() || z == b.maxZ();
-            BlockPos p = new BlockPos(x, y, z);
-            switch (mode) {
-                case "hollow" -> out.put(p, ex || ey || ez ? block : air);
-                case "walls" -> { if (ex || ez) out.put(p, block); }
-                case "frame" -> { if ((ex ? 1 : 0) + (ey ? 1 : 0) + (ez ? 1 : 0) >= 2) out.put(p, block); }
-                case "ellipsoid", "cylinder_x", "cylinder_y", "cylinder_z" -> {
-                    if (inside(b, mode, x, y, z) && (!shell || onSkin(b, mode, x, y, z))) out.put(p, block);
-                }
-                default -> out.put(p, block);
-            }
+            if (belongs(b, mode, shell, x, y, z)) out.put(new BlockPos(x, y, z), block);
+            else if (mode.equals("hollow")) out.put(new BlockPos(x, y, z), air);
         }
         return out;
+    }
+
+    /** Whether the shape has a block here. */
+    private static boolean belongs(BoundingBox b, String mode, boolean shell, int x, int y, int z) {
+        boolean ex = x == b.minX() || x == b.maxX(), ey = y == b.minY() || y == b.maxY(), ez = z == b.minZ() || z == b.maxZ();
+        return switch (mode) {
+            case "hollow" -> ex || ey || ez;
+            case "walls" -> ex || ez;
+            case "frame" -> ex && ey || ey && ez || ex && ez;
+            case "ellipsoid", "cylinder_x", "cylinder_y", "cylinder_z" -> inside(b, mode, x, y, z) && (!shell || onSkin(b, mode, x, y, z));
+            default -> true;
+        };
     }
 
     private static boolean onSkin(BoundingBox b, String mode, int x, int y, int z) {

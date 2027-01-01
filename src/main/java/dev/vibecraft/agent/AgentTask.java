@@ -1,19 +1,28 @@
 package dev.vibecraft.agent;
 
+import dev.vibecraft.action.Permission;
 import dev.vibecraft.config.PilotConfig;
+import dev.vibecraft.runtime.Source;
 import dev.vibecraft.tool.ToolException;
 import dev.vibecraft.world.BuildHistory;
 import dev.vibecraft.world.TickQueue;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.TimeUnit;
@@ -22,8 +31,14 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
-/** One /claude request: where it runs, what it may touch, and what it has changed. */
+/** One piece of work, such as a request to the AI or a run of a script: where it happens, what it may touch, and what it has changed. */
 public final class AgentTask {
+    /** {@link #activity} while the AI decides what to do next. */
+    static final String THINKING = "thinking";
+    private static final int MAX_SITE_CHUNKS = 1024, SITE_MINUTES = 3, ANSWER_SECONDS = 300;
+    /** How often waiting looks whether it was cancelled. */
+    private static final int POLL_MS = 200;
+
     public final ServerLevel level;
     /** Where the player is; moves along when the AI teleports them. */
     public volatile BlockPos origin;
@@ -35,10 +50,13 @@ public final class AgentTask {
     private final Consumer<String> chat;
     private final SynchronousQueue<String> answers = new SynchronousQueue<>();
     private final List<Predicate<BlockPos>> extraAreas = new ArrayList<>();
+    private final SiteChunks site = new SiteChunks();
     private volatile boolean cancelled;
     private volatile boolean waiting;
+    private int destroyed;
+    private boolean destructionApproved, killingApproved;
     public volatile String stage = "Starting";
-    public volatile String activity = "thinking";
+    public volatile String activity = THINKING;
     /** The connection that is answering, for the status line. */
     public volatile String modelName = "";
     /** The request may only go to a model on this computer or home network. */
@@ -48,7 +66,7 @@ public final class AgentTask {
     /** Receives what is happening right now; empty when finished. */
     public volatile Consumer<String> status = s -> { };
     /** The last item used on a block. Belts and tracks remember their first click on the stack itself. */
-    public net.minecraft.world.item.ItemStack held = net.minecraft.world.item.ItemStack.EMPTY;
+    public ItemStack held = ItemStack.EMPTY;
     /** For the picture in the world: the planned site, the block being placed and the current step's progress. */
     public volatile BlockPos siteMin, siteMax, cursor;
     public volatile int stepDone, stepTotal;
@@ -56,16 +74,16 @@ public final class AgentTask {
     /** Where the player marked with the Blueprint Tablet, or null. */
     public volatile String markedArea;
     /** Who asked, or null for the console. */
-    public volatile java.util.UUID playerId;
+    public volatile UUID playerId;
     public final long startedNanos = System.nanoTime();
     /** Who acts. Decides which checks apply, and whether anybody can be asked. */
-    public volatile dev.vibecraft.runtime.Source source = dev.vibecraft.runtime.Source.AGENT;
+    public volatile Source source = Source.AGENT;
     /** Shown in the action log, e.g. the name of a script. */
     public volatile String actor = "";
     /** Permissions set to "ask" that the player has granted for this task. */
-    public final java.util.Set<dev.vibecraft.action.Permission> granted = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    public final Set<Permission> granted = ConcurrentHashMap.newKeySet();
     /** What a script declared it needs; null for no such limit. */
-    public volatile java.util.Set<dev.vibecraft.action.Permission> allowed;
+    public volatile Set<Permission> allowed;
     /** While set, {@link dev.vibecraft.world.Builder} only counts what it would change. */
     public volatile boolean preview;
     /** When the running action has to be finished, as System.nanoTime(); 0 for no limit. */
@@ -83,7 +101,7 @@ public final class AgentTask {
     }
 
     /** The player who asked, while they are in the game. Server thread. */
-    public net.minecraft.server.level.ServerPlayer player() { return playerId == null ? null : level.getServer().getPlayerList().getPlayer(playerId); }
+    public ServerPlayer player() { return playerId == null ? null : level.getServer().getPlayerList().getPlayer(playerId); }
 
     public void say(String message) { chat.accept(message); }
     public void cancel() { cancelled = true; }
@@ -93,7 +111,10 @@ public final class AgentTask {
     public <T> T onServer(Supplier<T> work) throws InterruptedException {
         long until = deadline;
         // Work that is still waiting for a busy server when the time is up must not happen afterwards.
-        return await(level.getServer().submit(() -> { if (cancelled || passed(until)) throw new java.util.concurrent.CancellationException(); return work.get(); }));
+        return await(level.getServer().submit(() -> {
+            if (cancelled || passed(until)) throw new CancellationException();
+            return work.get();
+        }));
     }
 
     private static boolean passed(long until) { return until != 0 && System.nanoTime() - until > 0; }
@@ -112,28 +133,31 @@ public final class AgentTask {
     /** Runs many small jobs spread over ticks and waits for all of them. */
     public void inTicks(List<Runnable> jobs) throws InterruptedException { inTicks(jobs, Integer.MAX_VALUE); }
 
-    public void inTicks(List<Runnable> jobs, int pace) throws InterruptedException { 
+    public void inTicks(List<Runnable> jobs, int pace) throws InterruptedException {
         long until = deadline;
         await(queue.submit(jobs, () -> cancelled || passed(until), pace));
     }
 
     private <T> T await(CompletableFuture<T> future) throws InterruptedException {
         while (true) {
-            try {
-                return future.get(200, TimeUnit.MILLISECONDS);
-            } catch (TimeoutException e) {
+            try { return future.get(POLL_MS, TimeUnit.MILLISECONDS); }
+            catch (TimeoutException e) {
                 if (cancelled || !level.getServer().isRunning()) throw new InterruptedException();
                 if (passed(deadline)) throw timeout();
-            } catch (java.util.concurrent.CancellationException e) {
-                if (!cancelled && passed(deadline)) throw timeout();
-                throw new InterruptedException();
-            } catch (ExecutionException e) {
-                if (e.getCause() instanceof java.util.concurrent.CancellationException) { if (!cancelled && passed(deadline)) throw timeout(); throw new InterruptedException(); }
+            } catch (CancellationException e) { throw stopped(); }
+            catch (ExecutionException e) {
                 Throwable cause = e.getCause() instanceof CompletionException c && c.getCause() != null ? c.getCause() : e.getCause();
+                if (cause instanceof CancellationException) throw stopped();
                 if (cause instanceof RuntimeException r) throw r;
                 throw new IllegalStateException(cause);
             }
         }
+    }
+
+    /** Work that was given up: because its time was over, or because the task was cancelled. */
+    private InterruptedException stopped() {
+        if (!cancelled && passed(deadline)) throw timeout();
+        return new InterruptedException();
     }
 
     public void sleepTicks(int ticks) throws InterruptedException {
@@ -154,7 +178,7 @@ public final class AgentTask {
         say(question);
         waiting = true;
         try {
-            for (int i = 0; i < 300 && !cancelled; i++) {
+            for (int i = 0; i < ANSWER_SECONDS && !cancelled; i++) {
                 String a = answers.poll(1, TimeUnit.SECONDS);
                 if (a != null) return a;
             }
@@ -183,9 +207,6 @@ public final class AgentTask {
         checkLoaded(pos);
     }
 
-    private static final int MAX_SITE_CHUNKS = 1024;
-    private final SiteChunks site = new SiteChunks();
-
     /** Loads the building site in the background, so a build can be larger than the player's view distance. */
     public void loadSite(BlockPos a, BlockPos b) throws InterruptedException {
         checkReach(a);
@@ -195,21 +216,26 @@ public final class AgentTask {
         if (count > MAX_SITE_CHUNKS) throw new ToolException("The site covers " + count + " chunks; the limit is " + MAX_SITE_CHUNKS + " (for example 500 by 500 blocks). Plan a smaller site.");
         List<ChunkPos> chunks = ChunkPos.rangeClosed(min, max).toList();
         onServer(() -> { site.hold(level, chunks); return null; });
-        long giveUp = System.nanoTime() + TimeUnit.MINUTES.toNanos(3);
+        long giveUp = System.nanoTime() + TimeUnit.MINUTES.toNanos(SITE_MINUTES);
         while (!onServer(() -> chunks.stream().allMatch(c -> level.getChunkSource().getChunkNow(c.x, c.z) != null))) {
             if (cancelled) throw new InterruptedException();
             if (System.nanoTime() > giveUp) throw new ToolException("Loading the site took too long. Plan a smaller site or build closer to the player.");
-            Thread.sleep(200);
+            Thread.sleep(POLL_MS);
         }
     }
 
     /** Server thread. */
     public void releaseSite() { site.release(); }
 
+    private void checkDistance(BlockPos pos) {
+        BlockPos from = origin;
+        if (Math.abs((long) pos.getX() - from.getX()) > config.maxRadius || Math.abs((long) pos.getZ() - from.getZ()) > config.maxRadius)
+            throw new ToolException("Position " + pos.toShortString() + " is more than " + config.maxRadius + " blocks from the player at " + from.toShortString());
+    }
+
     private void checkReach(BlockPos pos) {
         if (readOnly) throw new ToolException("This is an inspection. Nothing may be changed.");
-        if (Math.abs((long) pos.getX() - origin.getX()) > config.maxRadius || Math.abs((long) pos.getZ() - origin.getZ()) > config.maxRadius)
-            throw new ToolException("Position " + pos.toShortString() + " is more than " + config.maxRadius + " blocks from the player at " + origin.toShortString());
+        checkDistance(pos);
         if (level.isOutsideBuildHeight(pos))
             throw new ToolException("Position " + pos.toShortString() + " is outside the build height " + level.getMinBuildHeight() + ".." + (level.getMaxBuildHeight() - 1));
         if (!level.getWorldBorder().isWithinBounds(pos)) throw new ToolException("Position " + pos.toShortString() + " is outside the world border");
@@ -228,9 +254,6 @@ public final class AgentTask {
         for (int x = b.minX() >> 4; x <= b.maxX() >> 4; x++) for (int z = b.minZ() >> 4; z <= b.maxZ() >> 4; z++) checkLoaded(new BlockPos(x << 4, b.minY(), z << 4));
     }
 
-    private int destroyed;
-    private boolean destructionApproved;
-
     /** Asks once per request, as soon as it would destroy more blocks that were not its own than the configured limit. */
     public void confirmDestruction(int more) throws InterruptedException {
         destroyed += more;
@@ -243,8 +266,6 @@ public final class AgentTask {
         destructionApproved = true;
     }
 
-    private boolean killingApproved;
-
     /** Asks once per request before a command kills many creatures, or ones the player may care about. */
     public void confirmKilling(String question) throws InterruptedException {
         if (killingApproved) return;
@@ -253,7 +274,7 @@ public final class AgentTask {
     }
 
     /** For permissions the owner set to "ask". Once per task. */
-    public void requestPermission(dev.vibecraft.action.Permission p) throws InterruptedException {
+    public void requestPermission(Permission p) throws InterruptedException {
         if (granted.contains(p)) return;
         if (!confirmed("VibeCraft asks for the permission to " + p.meaning + ". Allow it for this request? Answer yes or no.")) throw new ToolException("permission_denied", "The player did not allow this: " + p.key() + ". Choose another way or stop.");
         granted.add(p);
@@ -261,7 +282,7 @@ public final class AgentTask {
 
     public boolean confirmed(String question) throws InterruptedException {
         String a = ask(question);
-        return a != null && a.strip().toLowerCase(java.util.Locale.ROOT).matches("(y|yes|s|si|s\u00ed|ok|sure|confirm|dale)[.! ]*");
+        return a != null && a.strip().toLowerCase(Locale.ROOT).matches("(y|yes|s|si|s\u00ed|ok|sure|confirm|dale)[.! ]*");
     }
 
     public void checkInteract(BlockPos pos) {
@@ -271,8 +292,7 @@ public final class AgentTask {
 
     public void checkRead(BlockPos pos) {
         if (extraAreas.stream().anyMatch(p -> p.test(pos))) return;
-        if (Math.abs((long) pos.getX() - origin.getX()) > config.maxRadius || Math.abs((long) pos.getZ() - origin.getZ()) > config.maxRadius)
-            throw new ToolException("Position " + pos.toShortString() + " is more than " + config.maxRadius + " blocks from the player");
+        checkDistance(pos);
         checkLoaded(pos);
     }
 }

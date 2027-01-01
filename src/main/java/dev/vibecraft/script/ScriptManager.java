@@ -10,11 +10,13 @@ import dev.vibecraft.action.ActionRegistry;
 import dev.vibecraft.action.Permission;
 import dev.vibecraft.agent.AgentTask;
 import dev.vibecraft.agent.PilotService;
+import dev.vibecraft.config.SafeFiles;
 import dev.vibecraft.mod.VibeCraft;
 import dev.vibecraft.runtime.Approvals;
 import dev.vibecraft.tool.Json;
 import dev.vibecraft.tool.Schema;
 import dev.vibecraft.tool.ToolException;
+import net.minecraft.resources.ResourceLocation;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -34,6 +36,7 @@ import java.util.stream.Collectors;
 public final class ScriptManager {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final int MAX_SOURCE = 64 * 1024;
+    private static final String ID = "[a-z0-9_]{1,40}";
 
     static final class Meta {
         String description = "", dimension = "minecraft:overworld";
@@ -43,6 +46,15 @@ public final class ScriptManager {
         /** Start again with the world, because it had something to wait for when it last ran. */
         boolean autostart;
         JsonObject store = new JsonObject();
+
+        /** For a file from a world that may come from anywhere. @return false when it cannot be used */
+        boolean repair() {
+            if (dimension == null || ResourceLocation.tryParse(dimension) == null || origin == null || origin.length != 3) return false;
+            if (description == null) description = "";
+            if (permissions == null) permissions = new TreeSet<>();
+            permissions.removeIf(k -> Permission.byKey(k) == null);
+            return true;
+        }
     }
 
     final PilotService service;
@@ -60,10 +72,12 @@ public final class ScriptManager {
         try (var files = Files.list(dir)) {
             for (Path f : files.filter(p -> p.toString().endsWith(".json")).toList()) {
                 String id = f.getFileName().toString().replaceFirst("\\.json$", "");
+                if (!id.matches(ID) || !Files.isRegularFile(file(id))) continue;
                 try {
                     Meta m = GSON.fromJson(Files.readString(f), Meta.class);
-                    if (m != null && id.matches("[a-z0-9_]{1,40}") && Files.isRegularFile(file(id))) all.put(id, m);
-                } catch (RuntimeException e) { VibeCraft.LOGGER.warn("Ignoring the damaged script {}", f); }
+                    if (m != null && m.repair()) all.put(id, m);
+                    else VibeCraft.LOGGER.warn("Ignoring the damaged script {}", f);
+                } catch (IOException | RuntimeException e) { VibeCraft.LOGGER.warn("Ignoring the damaged script {}", f, e); }
             }
         } catch (IOException e) { VibeCraft.LOGGER.error("The scripts of this world could not be read", e); }
     }
@@ -71,7 +85,7 @@ public final class ScriptManager {
     private Path file(String id) { return dir.resolve(id + ".js"); }
 
     synchronized void save(String id, Meta m) {
-        try { Files.createDirectories(dir); Files.writeString(dir.resolve(id + ".json"), GSON.toJson(m)); }
+        try { SafeFiles.write(dir.resolve(id + ".json"), GSON.toJson(m)); }
         catch (IOException e) { VibeCraft.LOGGER.error("The script {} could not be saved", id, e); }
     }
 
@@ -202,7 +216,7 @@ public final class ScriptManager {
                 Schema.object().req("id", Schema.string(), "a-z, 0-9, _").req("description", Schema.string(), "One sentence for the player: what it does").req("permissions", Schema.array(Schema.oneOf(may.toArray(String[]::new)), may.size()), "Only what it needs; the player sees this list")
                         .req("source", Schema.string(), "At most 64 KB"), (t, a) -> {
                     String id = a.get("id").getAsString(), source = a.get("source").getAsString();
-                    if (!id.matches("[a-z0-9_]{1,40}")) throw new ToolException("bad_input", "Ids are a-z, 0-9 and _, at most 40.");
+                    if (!id.matches(ID)) throw new ToolException("bad_input", "Ids are a-z, 0-9 and _, at most 40.");
                     if (source.length() > MAX_SOURCE) throw new ToolException("too_large", "At most 64 KB.");
                     try { Sandbox.check(id, source); } catch (Sandbox.ScriptError e) { throw new ToolException("script_error", e.getMessage()); }
                     int others = service.automations.list().size(); // before our own lock: automations ask for our size while holding theirs
@@ -214,8 +228,7 @@ public final class ScriptManager {
                         m.dimension = t.level.dimension().location().toString();
                         m.origin = new int[]{t.origin.getX(), t.origin.getY(), t.origin.getZ()};
                         m.owner = t.playerId;
-                        Files.createDirectories(dir);
-                        Files.writeString(file(id), source);
+                        SafeFiles.write(file(id), source);
                         all.put(id, m);
                         save(id, m);
                     }

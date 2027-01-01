@@ -2,6 +2,8 @@ package dev.vibecraft.item;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonParseException;
+import dev.vibecraft.config.SafeFiles;
 import dev.vibecraft.mod.VibeCraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -48,12 +50,12 @@ public final class GearPolicy {
     public static void load(Path file) {
         try {
             GearPolicy p = Files.exists(file) ? GSON.fromJson(Files.readString(file), GearPolicy.class) : null;
-            if (p == null) { p = new GearPolicy(); Files.createDirectories(file.getParent()); Files.writeString(file, GSON.toJson(p)); }
+            if (p == null) { p = new GearPolicy(); SafeFiles.write(file, GSON.toJson(p)); }
             if (p.protectedBlocks == null) p.protectedBlocks = new GearPolicy().protectedBlocks;
             p.maxBlocksPerUse = Math.clamp(p.maxBlocksPerUse, 1, 20_000);
             p.blocksPerTick = Math.clamp(p.blocksPerTick, 1, 4_000);
             current = p;
-        } catch (IOException | com.google.gson.JsonParseException e) {
+        } catch (IOException | JsonParseException e) {
             VibeCraft.LOGGER.error("{} could not be read; using the default equipment rules", file, e);
             current = new GearPolicy();
         }

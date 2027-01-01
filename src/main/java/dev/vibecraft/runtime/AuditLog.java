@@ -13,17 +13,18 @@ import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /** Everything that was tried, whether it worked or not: the last entries in memory, all of them as JSON lines in a file. */
 public final class AuditLog implements AutoCloseable {
-    private static final int KEEP = 500, MAX_INPUT = 600;
+    private static final int KEEP = 500, MAX_TEXT = 600, MAX_NAME = 80;
     private static final long MAX_FILE = 5L * 1024 * 1024;
 
     public record Entry(long id, Instant time, Source source, String who, String action, String input, String outcome, String message, long millis, int blocks) {
         JsonObject json() {
-            return Json.object("id", id, "time", time, "source", source.name().toLowerCase(java.util.Locale.ROOT), "by", who, "action", action, "input", input, "outcome", outcome,
+            return Json.object("id", id, "time", time, "source", source.name().toLowerCase(Locale.ROOT), "by", who, "action", action, "input", input, "outcome", outcome,
                     "message", message.isEmpty() ? null : message, "ms", millis, "blocks", blocks == 0 ? null : blocks);
         }
     }
@@ -36,11 +37,14 @@ public final class AuditLog implements AutoCloseable {
 
     public AuditLog(Path file) { this.file = file; }
 
-    synchronized void add(Source source, String who, String action, JsonObject input, ActionResult r, long millis, int blocks) {
-        Entry e = new Entry(next++, Instant.now(), source, who, cut(action, 80), cut(String.valueOf(input), MAX_INPUT), r.code(), cut(r.message(), MAX_INPUT), millis, blocks);
-        recent.add(e);
-        if (recent.size() > KEEP) recent.removeFirst();
-        if (file != null && !writer.isShutdown()) writer.execute(() -> write(e));
+    void add(Source source, String who, String action, JsonObject input, ActionResult r, long millis, int blocks) {
+        String shown = cut(String.valueOf(input), MAX_TEXT); // inputs can be megabytes, so not while others wait
+        synchronized (this) {
+            Entry e = new Entry(next++, Instant.now(), source, who, cut(action, MAX_NAME), shown, r.code(), cut(r.message(), MAX_TEXT), millis, blocks);
+            recent.add(e);
+            if (recent.size() > KEEP) recent.removeFirst();
+            if (file != null && !writer.isShutdown()) writer.execute(() -> write(e));
+        }
     }
 
     private static String cut(String s, int max) { return s.length() > max ? s.substring(0, max) + "...(cut)" : s; }
@@ -64,5 +68,5 @@ public final class AuditLog implements AutoCloseable {
         return a;
     }
 
-    @Override public void close() { writer.shutdown(); }
+    @Override public synchronized void close() { writer.shutdown(); }
 }

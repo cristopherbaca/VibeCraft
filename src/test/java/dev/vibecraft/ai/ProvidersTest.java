@@ -142,4 +142,28 @@ class ProvidersTest {
         AiException e = assertTimeout(java.time.Duration.ofSeconds(3), () -> assertThrows(AiException.class, () -> service.run(c, null)));
         assertTrue(e.worthFallback() && e.getMessage().contains("Is it running?"), e.getMessage());
     }
+
+    @Test void anErrorThatNeverEndsCanBeCancelled() throws Exception {
+        var release = new java.util.concurrent.CountDownLatch(1);
+        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", x -> {
+            x.sendResponseHeaders(400, 0);
+            x.getResponseBody().write("{\"error\":".getBytes());
+            x.getResponseBody().flush();
+            try { release.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            x.close();
+        });
+        server.start();
+        try {
+            Connection c = service.connection("custom");
+            c.baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
+            long start = System.nanoTime();
+            AiBackend.Request request = new AiBackend.Request("sys", "hi", "m", "medium", 5);
+            assertTimeoutPreemptively(java.time.Duration.ofSeconds(5), () -> assertThrows(InterruptedException.class,
+                    () -> c.provider().backend(c, () -> null).run(request, service.tools, () -> System.nanoTime() - start > 500_000_000L)));
+        } finally {
+            release.countDown();
+            server.stop(0);
+        }
+    }
 }

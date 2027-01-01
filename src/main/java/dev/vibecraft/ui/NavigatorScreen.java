@@ -34,7 +34,7 @@ final class NavigatorScreen extends VibeScreen {
         first = Math.clamp(first, 0, Math.max(0, shown.points().size() - ROWS));
         for (int r = 0; r < ROWS && first + r < shown.points().size(); r++) {
             int i = first + r, ry = y + 26 + r * 20;
-            button(x + width - 126, ry, 50, i == shown.selected() ? Style.QUIET : Style.QUIET, () -> text(i == places().selected() ? "navigator.shown" : "navigator.show"), () -> send("select", i, ""));
+            button(x + width - 126, ry, 50, Style.QUIET, () -> text(i == places().selected() ? "navigator.shown" : "navigator.show"), () -> send("select", i, ""));
             button(x + width - 74, ry, 52, Style.QUIET, () -> text("navigator.go"), () -> { send("go", i, ""); onClose(); });
             button(x + width - 20, ry, 20, Style.RED, () -> Component.literal("×"), () -> send("remove", i, ""));
         }

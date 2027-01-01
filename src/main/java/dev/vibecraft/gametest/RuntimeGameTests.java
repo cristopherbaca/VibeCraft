@@ -141,7 +141,7 @@ public final class RuntimeGameTests {
             check(c.server(() -> c.task.level.getBlockState(c.o.offset(22, 7, 22)).is(Blocks.DIRT)), "a hill of 5");
             c.service.finish(c.task);
             CompletableFuture<Void> done = new CompletableFuture<>();
-            c.server(() -> { try { return c.service.undo(() -> done.complete(null)); } catch (Exception e) { throw new IllegalStateException(e); } });
+            c.server(() -> { try { return c.service.undo(result -> done.complete(null)); } catch (Exception e) { throw new IllegalStateException(e); } });
             done.get();
             check(c.server(() -> c.task.level.getBlockState(c.o.offset(2, 4, 2)).isAir() && c.task.level.getBlockState(c.o.offset(22, 7, 22)).isAir()), "undo");
         });

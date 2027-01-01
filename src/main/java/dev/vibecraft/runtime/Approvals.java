@@ -1,6 +1,8 @@
 package dev.vibecraft.runtime;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonParseException;
+import dev.vibecraft.config.SafeFiles;
 import dev.vibecraft.mod.VibeCraft;
 
 import java.io.IOException;
@@ -19,6 +21,9 @@ import java.util.Set;
  * world: a world from somewhere else can bring scripts along, but not the approval to run them.
  */
 public final class Approvals {
+    /** The oldest are forgotten, so the file cannot grow forever. */
+    private static final int MAX_HASHES = 2000;
+
     private final Path file;
     private final Set<String> hashes = new LinkedHashSet<>();
 
@@ -28,7 +33,7 @@ public final class Approvals {
         try {
             String[] saved = new Gson().fromJson(Files.readString(file), String[].class);
             if (saved != null) hashes.addAll(Arrays.asList(saved));
-        } catch (com.google.gson.JsonParseException e) { VibeCraft.LOGGER.warn("{} is damaged; scripts have to be approved again", file); }
+        } catch (JsonParseException e) { VibeCraft.LOGGER.warn("{} is damaged; scripts have to be approved again", file); }
     }
 
     public static String hash(String text) {
@@ -40,8 +45,7 @@ public final class Approvals {
 
     public synchronized void add(String hash) throws IOException {
         if (!hashes.add(hash)) return;
-        while (hashes.size() > 2000) hashes.remove(hashes.iterator().next());
-        Files.createDirectories(file.getParent());
-        Files.writeString(file, new Gson().toJson(hashes));
+        while (hashes.size() > MAX_HASHES) hashes.remove(hashes.iterator().next());
+        SafeFiles.write(file, new Gson().toJson(hashes));
     }
 }

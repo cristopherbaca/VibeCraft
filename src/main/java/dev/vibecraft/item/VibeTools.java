@@ -3,6 +3,7 @@ package dev.vibecraft.item;
 import dev.vibecraft.item.Abilities.Ability;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -15,7 +16,6 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.AxeItem;
-import net.minecraft.world.item.BoneMealItem;
 import net.minecraft.world.item.HoeItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.PickaxeItem;
@@ -25,16 +25,17 @@ import net.minecraft.world.item.Tiers;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BonemealableBlock;
 import net.minecraft.world.level.block.CocoaBlock;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.FarmBlock;
 import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.LevelEvent;
 import net.minecraft.world.level.block.NetherWartBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.common.IShearable;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.Tags;
@@ -58,6 +59,9 @@ public final class VibeTools {
     public static final DeferredItem<Shovel> SHOVEL = VibeGear.ITEMS.register("vibe_shovel", Shovel::new);
     public static final DeferredItem<Hoe> HOE = VibeGear.ITEMS.register("vibe_hoe", Hoe::new);
     public static final DeferredItem<Shears> SHEARS = VibeGear.ITEMS.register("vibe_shears", Shears::new);
+
+    /** How far the shovel works up and down from the new ground. */
+    private static final int CLEAR_ABOVE = 32, FILL_BELOW = 12;
 
     private VibeTools() {}
 
@@ -161,25 +165,30 @@ public final class VibeTools {
 
     /** The blocks that make the ground flat: at the clicked height, or at the average height for "level". "clear" only removes what stands on it. */
     static Map<BlockPos, BlockState> terrain(ServerLevel level, BlockPos at, String mode, int size) {
-        int r = size / 2, y = at.getY();
-        if (mode.equals("level")) {
-            long sum = 0;
-            for (int x = -r; x <= r; x++) for (int z = -r; z <= r; z++) sum += Math.clamp(level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, at.getX() + x, at.getZ() + z) - 1, y - 16, y + 16);
-            y = Math.round(sum / (float) (size * size));
-        }
+        int r = size / 2, y = mode.equals("level") ? averageHeight(level, at, size) : at.getY();
         BlockState top = level.getBlockState(at), fill = top.is(Blocks.GRASS_BLOCK) ? Blocks.DIRT.defaultBlockState() : top;
         Map<BlockPos, BlockState> plan = new LinkedHashMap<>();
-        for (int up = 32; up >= 1; up--) for (int x = -r; x <= r; x++) for (int z = -r; z <= r; z++) {
-            BlockPos b = new BlockPos(at.getX() + x, y + up, at.getZ() + z);
-            if (GearPolicy.get().mayTake(level, b, level.getBlockState(b))) plan.put(b, Blocks.AIR.defaultBlockState());
-        }
-        if (!mode.equals("clear")) for (int x = -r; x <= r; x++) for (int z = -r; z <= r; z++) for (int down = 0; down < 12; down++) {
-            BlockPos b = new BlockPos(at.getX() + x, y - down, at.getZ() + z);
+        for (int up = CLEAR_ABOVE; up >= 1; up--) for (BlockPos p : BlockPos.betweenClosed(at.getX() - r, y + up, at.getZ() - r, at.getX() + r, y + up, at.getZ() + r))
+            if (GearPolicy.get().mayTake(level, p, level.getBlockState(p))) plan.put(p.immutable(), Blocks.AIR.defaultBlockState());
+        if (!mode.equals("clear")) for (BlockPos p : BlockPos.betweenClosed(at.getX() - r, y, at.getZ() - r, at.getX() + r, y, at.getZ() + r)) fillBelow(level, p.immutable(), top, fill, plan);
+        return plan;
+    }
+
+    private static int averageHeight(ServerLevel level, BlockPos at, int size) {
+        int r = size / 2, y = at.getY();
+        long sum = 0;
+        for (int x = -r; x <= r; x++) for (int z = -r; z <= r; z++) sum += Math.clamp(level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, at.getX() + x, at.getZ() + z) - 1, y - 16, y + 16);
+        return Math.round(sum / (float) (size * size));
+    }
+
+    /** From the new surface down to the first solid block. */
+    private static void fillBelow(ServerLevel level, BlockPos surface, BlockState top, BlockState fill, Map<BlockPos, BlockState> plan) {
+        for (int down = 0; down < FILL_BELOW; down++) {
+            BlockPos b = surface.below(down);
             BlockState s = level.getBlockState(b);
-            if (!s.isAir() && !s.canBeReplaced() && s.getFluidState().isEmpty()) break;
+            if (!s.isAir() && !s.canBeReplaced() && s.getFluidState().isEmpty()) return;
             plan.put(b, down == 0 ? top : fill);
         }
-        return plan;
     }
 
     /** World Reclaimer. */
@@ -192,43 +201,60 @@ public final class VibeTools {
         @Override public InteractionResult useOn(UseOnContext c) {
             if (!(c.getPlayer() instanceof ServerPlayer p)) return InteractionResult.sidedSuccess(c.getLevel().isClientSide);
             ServerLevel level = p.serverLevel();
-            BlockPos at = level.getBlockState(c.getClickedPos()).getCollisionShape(level, c.getClickedPos()).isEmpty() ? c.getClickedPos().below() : c.getClickedPos();
-            int r = Integer.parseInt(Abilities.get(c.getItemInHand(), "size")) / 2, done = 0;
-            boolean collect = Abilities.on(c.getItemInHand(), "collect"), replant = Abilities.on(c.getItemInHand(), "replant");
+            BlockPos clicked = c.getClickedPos(), at = level.getBlockState(clicked).getCollisionShape(level, clicked).isEmpty() ? clicked.below() : clicked;
+            int r = Integer.parseInt(Abilities.get(c.getItemInHand(), "size")) / 2;
             List<BlockPos> plants = new ArrayList<>();
             for (BlockPos b : BlockPos.betweenClosed(at.offset(-r, 0, -r), at.offset(r, 2, r))) plants.add(b.immutable());
-            if (p.isShiftKeyDown()) {
-                for (BlockPos b : plants) for (int i = 0; i < 8; i++) {
-                    BlockState s = level.getBlockState(b);
-                    if (!(s.getBlock() instanceof BonemealableBlock g) || s.is(Blocks.GRASS_BLOCK) || !g.isValidBonemealTarget(level, b, s)) break;
-                    g.performBonemeal(level, level.random, b, s);
-                    if (i == 0) { done++; level.levelEvent(1505, b, 5); }
-                }
-                return done > 0 ? InteractionResult.SUCCESS : InteractionResult.PASS;
-            }
-            for (BlockPos b : plants) {
+            if (p.isShiftKeyDown()) return grow(level, plants) ? InteractionResult.SUCCESS : InteractionResult.PASS;
+            if (harvest(p, c.getItemInHand(), plants)) return InteractionResult.SUCCESS;
+            if (!till(p, at, r)) return super.useOn(c);
+            level.playSound(null, at, SoundEvents.HOE_TILL, SoundSource.BLOCKS, 1, 1);
+            return InteractionResult.SUCCESS;
+        }
+
+        /** As much bone meal as each plant takes. */
+        private static boolean grow(ServerLevel level, List<BlockPos> plants) {
+            boolean any = false;
+            for (BlockPos b : plants) for (int i = 0; i < 8; i++) {
                 BlockState s = level.getBlockState(b);
-                BlockState young = young(s);
+                if (!(s.getBlock() instanceof BonemealableBlock g) || s.is(Blocks.GRASS_BLOCK) || !g.isValidBonemealTarget(level, b, s)) break;
+                g.performBonemeal(level, level.random, b, s);
+                if (i == 0) level.levelEvent(LevelEvent.PARTICLES_AND_SOUND_PLANT_GROWTH, b, 5);
+                any = true;
+            }
+            return any;
+        }
+
+        private static boolean harvest(ServerPlayer p, ItemStack hoe, List<BlockPos> plants) {
+            Level level = p.level();
+            boolean collect = Abilities.on(hoe, "collect"), replant = Abilities.on(hoe, "replant"), any = false;
+            for (BlockPos b : plants) {
+                BlockState young = young(level.getBlockState(b));
                 if (young == null) continue;
                 AreaWork.working = true;
                 try { if (!p.gameMode.destroyBlock(b)) continue; } finally { AreaWork.working = false; }
                 if (replant && young.canSurvive(level, b)) level.setBlockAndUpdate(b, young);
-                if (collect) AreaWork.collect(p, new net.minecraft.world.phys.AABB(b).inflate(1));
-                done++;
+                if (collect) AreaWork.collect(p, new AABB(b).inflate(1));
+                any = true;
             }
-            if (done > 0) return InteractionResult.SUCCESS;
-            for (BlockPos b : BlockPos.betweenClosed(at.offset(-r, 0, -r), at.offset(r, 0, r))) {
-                BlockState s = level.getBlockState(b);
-                if (!(s.is(Blocks.DIRT) || s.is(Blocks.GRASS_BLOCK) || s.is(Blocks.DIRT_PATH) || s.is(Blocks.COARSE_DIRT) || s.is(Blocks.ROOTED_DIRT)) || !(level.getBlockState(b.above()).isAir() || level.getBlockState(b.above()).canBeReplaced())) continue;
-                if (NeoForge.EVENT_BUS.post(new BlockEvent.BreakEvent(level, b.immutable(), s, p) {}).isCanceled()) continue; // protected by another mod
-                if (!level.getBlockState(b.above()).isAir()) level.destroyBlock(b.above(), true, p);
-                level.setBlockAndUpdate(b.immutable(), Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE, 7));
-                done++;
-            }
-            if (done == 0) return super.useOn(c);
-            level.playSound(null, at, SoundEvents.HOE_TILL, SoundSource.BLOCKS, 1, 1);
-            return InteractionResult.SUCCESS;
+            return any;
         }
+
+        private static boolean till(ServerPlayer p, BlockPos at, int r) {
+            Level level = p.level();
+            boolean any = false;
+            for (BlockPos b : BlockPos.betweenClosed(at.offset(-r, 0, -r), at.offset(r, 0, r))) {
+                BlockState s = level.getBlockState(b), above = level.getBlockState(b.above());
+                if (!tillable(s) || !above.isAir() && !above.canBeReplaced()) continue;
+                if (NeoForge.EVENT_BUS.post(new BlockEvent.BreakEvent(level, b.immutable(), s, p) {}).isCanceled()) continue; // protected by another mod
+                if (!above.isAir()) level.destroyBlock(b.above(), true, p);
+                level.setBlockAndUpdate(b.immutable(), Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE, FarmBlock.MAX_MOISTURE));
+                any = true;
+            }
+            return any;
+        }
+
+        private static boolean tillable(BlockState s) { return s.is(Blocks.DIRT) || s.is(Blocks.GRASS_BLOCK) || s.is(Blocks.DIRT_PATH) || s.is(Blocks.COARSE_DIRT) || s.is(Blocks.ROOTED_DIRT); }
 
         /** The freshly planted form of a ripe plant, or null when it is not ripe. */
         private static BlockState young(BlockState s) {
@@ -241,7 +267,7 @@ public final class VibeTools {
     }
 
     public static final class Shears extends ShearsItem implements Abilities.Holder, Digger {
-        Shears() { super(VibeGear.properties().component(net.minecraft.core.component.DataComponents.TOOL, ShearsItem.createToolProperties())); }
+        Shears() { super(VibeGear.properties().component(DataComponents.TOOL, ShearsItem.createToolProperties())); }
         @Override public List<Ability> abilities() { return List.of(Ability.of("area", "5x5x5", "3x3", "3x3x3", "9x9x9", "off"), Ability.on("herd"), COLLECT); }
         private static boolean soft(BlockState s) { return s.is(BlockTags.LEAVES) || s.is(BlockTags.WOOL) || s.is(Blocks.COBWEB) || s.is(Blocks.VINE) || s.getBlock() instanceof IShearable; }
         @Override public float getDestroySpeed(ItemStack stack, BlockState state) { return soft(state) ? 100_000 : 1; }

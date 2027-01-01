@@ -84,9 +84,11 @@ final class ScriptInstance {
 
     void start(String source, JsonObject input) {
         thread.execute(() -> {
-            task = homeTask();
             try {
-                meta.store.add("input", input);
+                task = homeTask();
+                JsonObject store = meta.store.deepCopy(); // others may be reading the old one
+                store.add("input", input);
+                meta.store = store;
                 sandbox = new Sandbox(id, this::host);
                 if (stopped) sandbox.stopped = true;
                 started.complete(sandbox.start(source, manager.service.config.scriptStartMs));

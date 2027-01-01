@@ -21,7 +21,6 @@ import dev.vibecraft.world.BuildHistory;
 import dev.vibecraft.world.Builder;
 import dev.vibecraft.world.WorldTools;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
@@ -127,21 +126,12 @@ public final class CreateIntegration implements ModIntegration {
         if (capacity > 0) { roles.add("power source"); out.addProperty("stress_capacity_per_rpm", capacity); }
     }
 
-    /** Shaft connections need the level, so they are reported separately. */
-    static List<String> shaftFaces(net.minecraft.world.level.LevelReader level, BlockPos pos, BlockState state) {
-        List<String> faces = new ArrayList<>();
-        if (state.getBlock() instanceof IRotate r) for (Direction d : Direction.values()) if (r.hasShaftTowards(level, pos, state, d)) faces.add(d.getName());
-        return faces;
-    }
-
     /** Running contraptions would drop their blocks back into the restored area, so they go first. */
     @Override
     public void beforeUndo(BuildHistory history) {
+        List<Entity> running = new ArrayList<>(); // first all, then away with them: the game does not like both at once
         for (Entity e : history.level().getAllEntities())
-            if (e instanceof AbstractContraptionEntity c && history.changed(BlockPos.containing(c.getAnchorVec()))) pending.add(c);
-        pending.forEach(Entity::discard);
-        pending.clear();
+            if (e instanceof AbstractContraptionEntity c && history.changed(BlockPos.containing(c.getAnchorVec()))) running.add(c);
+        running.forEach(Entity::discard);
     }
-
-    private final List<Entity> pending = new ArrayList<>();
 }

@@ -31,9 +31,9 @@ public final class McpServer implements AutoCloseable {
     private final ToolRunner tools;
     private final String token;
 
-    public McpServer(ToolRunner tools) throws IOException { this(tools, 0, random()); }
+    public McpServer(ToolRunner tools) throws IOException { this(tools, 0, newToken()); }
 
-    private static String random() {
+    static String newToken() {
         byte[] secret = new byte[32];
         new SecureRandom().nextBytes(secret);
         return HexFormat.of().formatHex(secret);

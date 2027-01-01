@@ -1,5 +1,6 @@
 package dev.vibecraft.ui;
 
+import dev.vibecraft.ai.AiException;
 import dev.vibecraft.ai.AiProvider;
 import dev.vibecraft.ai.ClaudeCodeBackend;
 import dev.vibecraft.ai.Connection;
@@ -8,15 +9,18 @@ import dev.vibecraft.ai.ModelInfo;
 import dev.vibecraft.ai.Providers;
 import dev.vibecraft.auth.CredentialStore;
 import dev.vibecraft.mod.VibeCraft;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
 /**
  * VibeCraft Setup: choose a provider, sign in, choose a model, test it, save. Runs in the player's own game, so a key
@@ -24,6 +28,9 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class SetupScreen extends VibeScreen {
     private enum Step { PROVIDER, ACCESS, TEST }
+
+    /** Also tells these buttons from the others. */
+    private static final int PROVIDER_HEIGHT = 23;
 
     private final Connections all = VibeCraft.connections();
     private final Set<String> found = ConcurrentHashMap.newKeySet();
@@ -59,12 +66,13 @@ public final class SetupScreen extends VibeScreen {
         int bw = (width - 6) / 2;
         for (int i = 0; i < list.size(); i++) {
             AiProvider p = list.get(i);
-            addRenderableWidget(new Style.Button(x + i % 2 * (bw + 6), y + 32 + i / 2 * 27, bw, 23, Style.QUIET, () -> Component.literal(p.title()), () -> choose(p)));
+            addRenderableWidget(new Style.Button(x + i % 2 * (bw + 6), y + 32 + i / 2 * 27, bw, PROVIDER_HEIGHT, Style.QUIET, () -> Component.literal(p.title()), () -> choose(p)));
         }
         if (searched) return;
         searched = true;
         Thread.ofPlatform().daemon().name("VibeCraft local AI search").start(() -> {
-            try { for (Connection local : Connections.findLocal()) found.add(local.provider); } catch (InterruptedException ignored) { }
+            try { for (Connection local : Connections.findLocal()) found.add(local.provider); }
+            catch (InterruptedException e) { Thread.currentThread().interrupt(); } // the search only helps to choose
         });
     }
 
@@ -95,13 +103,13 @@ public final class SetupScreen extends VibeScreen {
         if (p.keyUse() != AiProvider.KeyUse.NONE) {
             EditBox k = field(x + 70, at, width - 70, "setup.key", key, 1000);
             k.setFormatter((s, i) -> FormattedCharSequence.forward("•".repeat(s.length()), net.minecraft.network.chat.Style.EMPTY));
-            if (existing && CredentialStore.saved(c.id) != null) k.setHint(text("setup.key_kept").copy().withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
+            if (existing && CredentialStore.saved(c.id) != null) k.setHint(text("setup.key_kept").copy().withStyle(ChatFormatting.DARK_GRAY));
             k.setResponder(s -> key = s);
             at += 22;
         }
         if (p.runsLocally() || p.id().equals("custom")) {
             EditBox url = field(x + 70, at, width - 70, "setup.address", c.baseUrl, 300);
-            url.setHint(Component.literal(p.defaultUrl().isEmpty() ? "https://example.com/v1" : p.defaultUrl()).withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
+            url.setHint(Component.literal(p.defaultUrl().isEmpty() ? "https://example.com/v1" : p.defaultUrl()).withStyle(ChatFormatting.DARK_GRAY));
             url.setResponder(s -> c.baseUrl = s);
             at += 22;
         }
@@ -115,7 +123,7 @@ public final class SetupScreen extends VibeScreen {
     }
 
     /** The key in the field while it is new, otherwise the saved one. */
-    private java.util.function.Supplier<String> currentKey() {
+    private Supplier<String> currentKey() {
         String typed = key.strip();
         return typed.isEmpty() ? Connections.key(c) : () -> typed;
     }
@@ -155,7 +163,7 @@ public final class SetupScreen extends VibeScreen {
             all.save(c, key);
             if (use && !existing) all.use(c.id);
             all.mark(c.id, r.ok() ? Connections.State.READY : Connections.State.FAILED, r.message());
-        } catch (dev.vibecraft.ai.AiException | java.io.IOException e) {
+        } catch (AiException | IOException e) {
             message = Component.literal(String.valueOf(e.getMessage()));
             return;
         }
@@ -182,7 +190,7 @@ public final class SetupScreen extends VibeScreen {
                 g.drawString(font, fit(c.title(), width - 20), x + 18, y + 3, Style.TEXT, false);
                 int at = y + 22;
                 if (r == null) { wrap(g, text("setup.testing"), x, at, width, Style.DIM); return; }
-                at = wrap(g, Component.literal((r.ok() ? "" : "") + r.message()), x, at, width, r.ok() ? Style.GREEN : Style.RED) + 4;
+                at = wrap(g, Component.literal(r.message()), x, at, width, r.ok() ? Style.GREEN : Style.RED) + 4;
                 if (r.ok()) at = wrap(g, Component.literal(r.capabilities().describe()), x, at, width, Style.TEXT) + 4;
                 if (r.ok() && !key.isBlank()) wrap(g, Component.literal(CredentialStore.place()), x, at, width, Style.DIM);
             }
@@ -192,18 +200,21 @@ public final class SetupScreen extends VibeScreen {
     @Override
     public void render(GuiGraphics g, int mx, int my, float partial) {
         super.render(g, mx, my, partial);
-        int x = left + 10, y = top + 30;
-        if (step == Step.PROVIDER) {
-            AiProvider hover = null;
-            for (var child : children()) if (child instanceof Style.Button b && b.getHeight() == 23) {
-                AiProvider p = Providers.all().stream().filter(q -> q.title().equals(b.getMessage().getString())).findFirst().orElse(null);
-                if (p == null) continue;
-                Style.icon(g, p.id(), b.getX() + 8, b.getY() + 7, b.isHoveredOrFocused() ? Style.TEXT : Style.DIM);
-                if (found.contains(p.id())) Style.dot(g, b.getRight() - 9, b.getY() + b.getHeight() / 2 - 1, Style.GREEN);
-                if (b.isHoveredOrFocused()) hover = p;
-            }
-            Component info = hover != null ? Component.translatableWithFallback("gui.vibecraft.about." + hover.id(), hover.about()) : text(found.isEmpty() ? "setup.hover" : "setup.found");
-            wrap(g, info, x, y + 144, w - 20, Style.DIM);
-        } else if (step == Step.ACCESS) for (var child : children()) if (child instanceof EditBox b) g.drawString(font, fit(b.getMessage().getString(), 64), x, b.getY(), Style.DIM, false);
+        if (step == Step.PROVIDER) renderProviders(g);
+        else if (step == Step.ACCESS) for (var child : children()) if (child instanceof EditBox b) g.drawString(font, fit(b.getMessage().getString(), 64), left + 10, b.getY(), Style.DIM, false);
+    }
+
+    /** Icons on the buttons, a dot on what runs on this computer, and a few words about the one under the mouse. */
+    private void renderProviders(GuiGraphics g) {
+        AiProvider hover = null;
+        for (var child : children()) if (child instanceof Style.Button b && b.getHeight() == PROVIDER_HEIGHT) {
+            AiProvider p = Providers.all().stream().filter(q -> q.title().equals(b.getMessage().getString())).findFirst().orElse(null);
+            if (p == null) continue;
+            Style.icon(g, p.id(), b.getX() + 8, b.getY() + 7, b.isHoveredOrFocused() ? Style.TEXT : Style.DIM);
+            if (found.contains(p.id())) Style.dot(g, b.getRight() - 9, b.getY() + b.getHeight() / 2 - 1, Style.GREEN);
+            if (b.isHoveredOrFocused()) hover = p;
+        }
+        Component info = hover != null ? Component.translatableWithFallback("gui.vibecraft.about." + hover.id(), hover.about()) : text(found.isEmpty() ? "setup.hover" : "setup.found");
+        wrap(g, info, left + 10, top + 174, w - 20, Style.DIM);
     }
 }

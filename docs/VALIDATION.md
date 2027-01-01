@@ -48,3 +48,17 @@ Run on 29 December 2026 on macOS with Java 21 (Temurin 21.0.13), Minecraft 1.21.
 - Memory use of scripts is not limited, only noticed when it runs out. There is no test for that.
 - The creature behaviors `hostile` and `timid`, and the mechanics `block_break` and `item_use`, were not observed in the game.
 - `/vibe undo` covers blocks and spawned creatures of a request, not changes to players, time or weather, and nothing that scripts and automations do later.
+
+## Clean-up of 1 January 2027
+
+The code was reorganized without new features, and everything in the first table was run again except the built JAR in a `mods` folder. There are now 75 unit tests, and `-Pdemo=runtime` has 16 checks. New tests cover damaged and hand-written saved files, Claude Code as a program (with a stand-in for it), shapes, argument checks and their messages, and cancelling an endless error reply. The tests for shapes and arguments were first run against the old code.
+
+Defects found and fixed on the way:
+
+- The settings screen never showed what the chosen access for outside programs means, or why it failed: the text was cleared at once. The runtime demo now checks this.
+- One damaged automation or script could hide all others of the world.
+- Nulls or impossible values in hand-written configuration could stop VibeCraft from starting.
+- A crash while saving could leave half a file.
+- With many waiting automations, one could be dropped and then never run again until a restart.
+- A key that could not be read once, for example from a locked Keychain, counted as missing until a restart.
+- An undo that failed half-way reported "Undo finished."

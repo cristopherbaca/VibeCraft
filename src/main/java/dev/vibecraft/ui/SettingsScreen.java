@@ -1,8 +1,10 @@
 package dev.vibecraft.ui;
 
+import dev.vibecraft.agent.PilotService;
 import dev.vibecraft.ai.AiException;
 import dev.vibecraft.ai.Connection;
 import dev.vibecraft.ai.Connections;
+import dev.vibecraft.mcp.ExternalMcp;
 import dev.vibecraft.mod.VibeCraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -26,8 +28,8 @@ public final class SettingsScreen extends VibeScreen {
     protected void build(int x, int y, int width) {
         rows.clear();
         int at = y - 2;
-        var world = VibeCraft.service();
-        if (world != null) at = row(x, at, width, "settings.control", onOff(world.config.aiControl), () -> world.setAiControl(!world.config.aiControl));
+        PilotService service = VibeCraft.service(); // null outside a world
+        if (service != null) at = row(x, at, width, "settings.control", onOff(service.config.aiControl), () -> service.setAiControl(!service.config.aiControl));
         at = row(x, at, width, "settings.auto", onOff(all.autoRoute()), () -> all.change(d -> d.autoRoute = !d.autoRoute));
         for (String kind : KINDS) if (all.autoRoute() || kind.equals("private")) at = row(x, at, width, "settings.role." + kind, name(all.role(kind)), () -> {
             String next = next(all.role(kind), kind.equals("private"));
@@ -40,21 +42,26 @@ public final class SettingsScreen extends VibeScreen {
             String next = next(all.teamwork() ? all.helper() : "", false);
             all.change(d -> { d.helper = next; d.teamwork = !next.isEmpty(); });
         });
-        var service = VibeCraft.service();
-        at = row(x, at, width, "settings.mcp", text("settings.mcp." + all.externalMcp()), () -> {
-            all.change(d -> d.externalMcp = switch (all.externalMcp()) { case "off" -> "read"; case "read" -> "build"; default -> "off"; });
-            dev.vibecraft.mcp.ExternalMcp.apply(minecraft.getSingleplayerServer(), VibeCraft.service(), all);
-            String problem = dev.vibecraft.mcp.ExternalMcp.problem();
-            message = problem.isEmpty() ? text("settings.mcp." + all.externalMcp() + ".help") : Component.literal(problem);
-        });
-        if (!dev.vibecraft.mcp.ExternalMcp.url().isEmpty()) {
-            button(x, at, width, Style.QUIET, () -> text("settings.mcp.copy", dev.vibecraft.mcp.ExternalMcp.url()), () -> { minecraft.keyboardHandler.setClipboard(dev.vibecraft.mcp.ExternalMcp.clientConfig()); message = text("settings.mcp.copied"); });
+        at = row(x, at, width, "settings.mcp", text("settings.mcp." + all.externalMcp()), this::nextMcp);
+        if (!ExternalMcp.url().isEmpty()) {
+            button(x, at, width, Style.QUIET, () -> text("settings.mcp.copy", ExternalMcp.url()), () -> {
+                minecraft.keyboardHandler.setClipboard(ExternalMcp.clientConfig());
+                message = text("settings.mcp.copied");
+            });
             at += 22;
         }
-        if (service != null) at = row(x, at, width, "settings.effort", Component.literal(service.config.effort), () -> {
+        if (service != null) row(x, at, width, "settings.effort", Component.literal(service.config.effort), () -> {
             service.config.effort = EFFORTS.get((EFFORTS.indexOf(service.config.effort) + 1) % EFFORTS.size());
             service.config.save();
         });
+    }
+
+    /** Off, looking only, building, and off again. */
+    private void nextMcp() throws IOException, AiException {
+        all.change(d -> d.externalMcp = switch (all.externalMcp()) { case "off" -> "read"; case "read" -> "build"; default -> "off"; });
+        ExternalMcp.apply(minecraft.getSingleplayerServer(), VibeCraft.service(), all);
+        String problem = ExternalMcp.problem();
+        message = problem.isEmpty() ? text("settings.mcp." + all.externalMcp() + ".help") : Component.literal(problem);
     }
 
     private static Component onOff(boolean on) { return text(on ? "on" : "off"); }
@@ -76,7 +83,8 @@ public final class SettingsScreen extends VibeScreen {
         rows.add(new Row(key, y));
         int bw = width / 2 - 10;
         addRenderableWidget(new Style.Button(x + width - bw, y, bw, 16, Style.QUIET, () -> value, () -> {
-            try { change.run(); message = Component.empty(); } catch (IOException | AiException e) { message = Component.literal(String.valueOf(e.getMessage())); }
+            message = Component.empty(); // before the change, which may have something to say
+            try { change.run(); } catch (IOException | AiException e) { message = Component.literal(String.valueOf(e.getMessage())); }
             refresh();
         }));
         return y + 20;

@@ -1,11 +1,14 @@
 package dev.vibecraft.ui;
 
+import dev.vibecraft.ai.AiException;
+import dev.vibecraft.mod.VibeCraft;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
+import java.io.IOException;
 import java.util.function.Supplier;
 
 /** Frame shared by all VibeCraft screens: a panel with a title, buttons in our look, and work that does not freeze the game. */
@@ -67,9 +70,9 @@ abstract class VibeScreen extends Screen {
             Component result;
             try { result = job.run(); }
             catch (InterruptedException e) { return; }
-            catch (dev.vibecraft.ai.AiException | java.io.IOException e) { result = Component.literal(String.valueOf(e.getMessage())); }
+            catch (AiException | IOException e) { result = Component.literal(String.valueOf(e.getMessage())); }
             catch (Exception e) {
-                dev.vibecraft.mod.VibeCraft.LOGGER.error("Setup step failed", e);
+                VibeCraft.LOGGER.error("Setup step failed", e);
                 result = text("failed");
             }
             Component done = result;

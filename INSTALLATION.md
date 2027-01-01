@@ -1,7 +1,7 @@
 # Installation
 
 1. In CurseForge, open a **Minecraft 1.21.1 / NeoForge 21.1.268+** profile.
-2. Click **⋮ → Open Folder**, open `mods`, and copy in `build/libs/vibecraft-neoforge-1.21.1-2.0.0.jar`.
+2. Click **⋮ → Open Folder**, open `mods`, and copy in `build/libs/vibecraft-neoforge-1.21.1-4.0.0.jar`.
 3. For machines and vehicles, also install Create, Sable and Create Aeronautics. Tested versions are in [COMPATIBILITY.md](COMPATIBILITY.md).
 4. Start the game, open a world and run `/vibe setup`.
 

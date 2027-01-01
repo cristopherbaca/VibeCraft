@@ -5,7 +5,9 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
+import com.google.gson.JsonPrimitive;
 import dev.vibecraft.auth.CredentialStore;
+import dev.vibecraft.config.SafeFiles;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -90,12 +92,7 @@ public final class Connections {
         return true;
     }
 
-    private void write() throws IOException {
-        Files.createDirectories(file.toAbsolutePath().getParent());
-        Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
-        Files.writeString(tmp, GSON.toJson(data));
-        Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
-    }
+    private void write() throws IOException { SafeFiles.write(file, GSON.toJson(data)); }
 
     public synchronized List<Connection> all() { return data.connections.stream().map(Connection::copy).toList(); }
     public synchronized Connection find(String id) { return data.connections.stream().filter(c -> c.id.equals(id)).findFirst().map(Connection::copy).orElse(null); }
@@ -204,10 +201,11 @@ public final class Connections {
     public record Test(boolean ok, String message, Capabilities capabilities) {}
 
     private static final class Probe implements ToolRunner {
+        static final String WORD = "obsidian", ANSWER = "lantern";
         boolean called;
-        private static final String WORD = "obsidian", ANSWER = "lantern";
+
         @Override public JsonArray definitions() {
-            JsonObject schema = Wire.obj("type", "object", "properties", Wire.obj("word", Wire.obj("type", "string")), "required", Wire.array(new com.google.gson.JsonPrimitive("word")), "additionalProperties", false);
+            JsonObject schema = Wire.obj("type", "object", "properties", Wire.obj("word", Wire.obj("type", "string")), "required", Wire.array(new JsonPrimitive("word")), "additionalProperties", false);
             return Wire.array(Wire.obj("name", "connection_check", "description", "Checks the connection. Returns the matching word.", "input_schema", schema));
         }
         @Override public Result run(String name, JsonObject in) {
@@ -220,35 +218,42 @@ public final class Connections {
     /** Asks the model to use one tool. Costs a few hundred tokens. Falls back to describing tools in text when the model cannot call them. Blocks. */
     public static Test test(Connection saved, Supplier<String> key) throws InterruptedException {
         Connection c = saved.copy();
-        Capabilities k;
+        if (c.model.isBlank()) return new Test(false, "Choose a model first.", c.capabilities);
         try {
-            if (c.model.isBlank()) return new Test(false, "Choose a model first.", c.capabilities);
-            try { k = c.provider().inspect(c, key); }
-            catch (AiException e) {
-                if (e.kind != AiException.Kind.UNAVAILABLE || e.getMessage().startsWith("Could not reach")) throw e;
-                k = new Capabilities(); // no model information there: the test below tells
+            Capabilities k = c.capabilities = inspect(c, key);
+            Probe probe = new Probe();
+            String answer = "";
+            try { answer = ask(c, key, probe); }
+            catch (AiException e) { if (k.needsTextTools() || !isAboutTools(e)) throw e; }
+            if (!probe.called && !k.needsTextTools() && !c.provider.equals("anthropic") && !c.provider.equals("claude-code")) {
+                k.tools = false; // from here on the tools are described in the text
+                answer = ask(c, key, probe);
             }
-            k.toolsVerified = false;
-            c.capabilities = k;
-            String refused = "";
-            for (int attempt = 0; attempt < 2; attempt++) {
-                Probe probe = new Probe();
-                try {
-                    String answer = c.provider().backend(c, key).run(new AiBackend.Request("You test a connection. Follow the instruction exactly.", "Use the tool connection_check with the word \"" + Probe.WORD + "\". Then reply with only the word it returned.", c.model, "low", 4), probe, () -> Thread.currentThread().isInterrupted());
-                    if (probe.called) {
-                        k.toolsVerified = true;
-                        if (k.tools == null) k.tools = true;
-                        return new Test(true, k.needsTextTools() ? "Connected. This model has no tool calling of its own, so VibeCraft guides it through text. Expect simpler results." : "Connected. The model used a tool correctly.", k);
-                    }
-                    refused = answer;
-                } catch (AiException e) {
-                    if (e.kind != AiException.Kind.BAD_REQUEST || !e.getMessage().toLowerCase(Locale.ROOT).contains("tool") || k.needsTextTools()) throw e;
-                }
-                if (k.needsTextTools() || c.provider.equals("anthropic") || c.provider.equals("claude-code")) break;
-                k.tools = false;
-            }
-            return new Test(true, "Connected, but the model did not manage to use a tool. It can chat, but probably not build. Try another model." + (refused.isBlank() ? "" : " It said: " + refused.substring(0, Math.min(80, refused.length()))), k);
+            if (!probe.called) return new Test(true, "Connected, but the model did not manage to use a tool. It can chat, but probably not build. Try another model."
+                    + (answer.isBlank() ? "" : " It said: " + answer.substring(0, Math.min(80, answer.length()))), k);
+            k.toolsVerified = true;
+            if (k.tools == null) k.tools = true;
+            return new Test(true, k.needsTextTools() ? "Connected. This model has no tool calling of its own, so VibeCraft guides it through text. Expect simpler results." : "Connected. The model used a tool correctly.", k);
         } catch (AiException e) { return new Test(false, e.getMessage(), c.capabilities); }
+    }
+
+    private static Capabilities inspect(Connection c, Supplier<String> key) throws AiException, InterruptedException {
+        Capabilities k;
+        try { k = c.provider().inspect(c, key); }
+        catch (AiException e) {
+            if (e.kind != AiException.Kind.UNAVAILABLE || e.getMessage().startsWith("Could not reach")) throw e;
+            k = new Capabilities(); // no model information there: the test itself tells
+        }
+        k.toolsVerified = false;
+        return k;
+    }
+
+    private static boolean isAboutTools(AiException e) { return e.kind == AiException.Kind.BAD_REQUEST && e.getMessage().toLowerCase(Locale.ROOT).contains("tool"); }
+
+    private static String ask(Connection c, Supplier<String> key, Probe probe) throws AiException, InterruptedException {
+        var request = new AiBackend.Request("You test a connection. Follow the instruction exactly.",
+                "Use the tool connection_check with the word \"" + Probe.WORD + "\". Then reply with only the word it returned.", c.model, "low", 4);
+        return c.provider().backend(c, key).run(request, probe, () -> Thread.currentThread().isInterrupted());
     }
 
     /** Ollama and LM Studio at their usual addresses on this computer. */
@@ -263,7 +268,7 @@ public final class Connections {
                 List<ModelInfo> models = p.models(c, () -> null);
                 if (!models.isEmpty()) c.model = models.getFirst().id();
                 out.add(c);
-            } catch (AiException ignored) { }
+            } catch (AiException notRunning) { /* this is how we find out */ }
         }
         return out;
     }

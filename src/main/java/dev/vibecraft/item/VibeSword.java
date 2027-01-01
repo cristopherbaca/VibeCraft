@@ -33,6 +33,8 @@ import java.util.function.Predicate;
 
 /** Absolute Verdict: does not deal huge damage, it ends the fight. See {@link Elimination}. */
 public final class VibeSword extends SwordItem implements Abilities.Holder {
+    /** Bolts one shockwave draws at most; further targets fall without one. */
+    private static final int MAX_LIGHTNING = 16;
     private static final List<Ability> ABILITIES = List.of(Ability.of("attack", "shockwave", "slash", "beam"), Ability.on("verdict"), Ability.of("range", "24", "48", "12"), Ability.on("effects"));
 
     VibeSword() {
@@ -95,13 +97,14 @@ public final class VibeSword extends SwordItem implements Abilities.Holder {
 
     private static int range(ItemStack stack) { return Integer.parseInt(Abilities.get(stack, "range")); }
 
-    /** Monsters all around. Villagers, pets, animals and players are left alone. */
+    /** Monsters all around. Villagers, pets, animals and players are left alone. @return how many were hit */
     public static int shockwave(ServerLevel level, Player player) {
         ItemStack stack = player.getMainHandItem();
         int hit = 0, range = stack.getItem() instanceof VibeSword ? range(stack) : 24;
         boolean effects = !(stack.getItem() instanceof VibeSword) || Abilities.on(stack, "effects");
         for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, player.getBoundingBox().inflate(range), e -> e instanceof Enemy && e.isAlive())) {
-            if (effects && hit++ < 16) lightning(level, e.position());
+            if (effects && hit < MAX_LIGHTNING) lightning(level, e.position());
+            hit++;
             Elimination.eliminate(player, e);
         }
         if (effects) for (int r = 2; r <= range; r += 2) for (int i = 0; i < r * 5; i++) {

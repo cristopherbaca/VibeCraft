@@ -9,7 +9,6 @@ import com.google.gson.JsonPrimitive;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
@@ -28,11 +27,9 @@ final class OllamaProvider implements AiProvider {
     @Override public KeyUse keyUse() { return KeyUse.OPTIONAL; }
     @Override public boolean runsLocally() { return true; }
 
-    private Http http(Connection c, Supplier<String> key) throws AiException { return new Http(this, c, key, "Authorization", "Bearer ", Map.of()); }
-
     @Override public List<ModelInfo> models(Connection c, Supplier<String> key) throws AiException, InterruptedException {
         List<ModelInfo> out = new ArrayList<>();
-        for (JsonElement e : list(http(c, key).get("/api/tags"), "models")) {
+        for (JsonElement e : list(Http.bearer(this, c, key).get("/api/tags"), "models")) {
             JsonObject m = e.getAsJsonObject();
             String size = str(child(m, "details"), "parameter_size");
             out.add(new ModelInfo(str(m, "name"), str(m, "name") + (size.isEmpty() ? "" : " (" + size + ")"), new Capabilities()));
@@ -41,7 +38,7 @@ final class OllamaProvider implements AiProvider {
     }
 
     @Override public Capabilities inspect(Connection c, Supplier<String> key) throws AiException, InterruptedException {
-        JsonObject r = http(c, key).post("/api/show", obj("model", c.model));
+        JsonObject r = Http.bearer(this, c, key).post("/api/show", obj("model", c.model));
         Capabilities k = new Capabilities();
         k.streaming = k.structuredOutput = true;
         if (r.has("capabilities")) {
@@ -54,7 +51,7 @@ final class OllamaProvider implements AiProvider {
     }
 
     @Override public AiBackend backend(Connection c, Supplier<String> key) throws AiException {
-        Http http = http(c, key);
+        Http http = Http.bearer(this, c, key);
         Integer most = c.capabilities.contextTokens;
         int context = c.contextTokens > 0 ? c.contextTokens : most == null ? CONTEXT : Math.min(most, CONTEXT);
         return new SessionBackend((request, tools, answer) -> new Session(http, request, tools, answer, context), c.capabilities.needsTextTools());
@@ -129,7 +126,7 @@ final class OllamaProvider implements AiProvider {
         }
 
         @Override public void results(List<Call> calls, List<ToolRunner.Result> results) {
-            for (int i = 0; i < calls.size(); i++) messages.add(obj("role", "tool", "tool_name", calls.get(i).name(), "content", (results.get(i).error() ? "Error: " : "") + results.get(i).text()));
+            for (int i = 0; i < calls.size(); i++) messages.add(obj("role", "tool", "tool_name", calls.get(i).name(), "content", content(results.get(i))));
         }
     }
 }

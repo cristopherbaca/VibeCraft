@@ -1,7 +1,10 @@
 package dev.vibecraft.ui;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
+import dev.vibecraft.ai.Capabilities;
+import dev.vibecraft.ai.ModelInfo;
 import dev.vibecraft.item.Abilities;
 import dev.vibecraft.item.Backpack;
 import dev.vibecraft.item.Navigator;
@@ -14,6 +17,7 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -28,6 +32,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Block;
 import net.neoforged.bus.api.IEventBus;
@@ -37,6 +42,7 @@ import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
+import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.Tags;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -45,33 +51,53 @@ import org.lwjgl.glfw.GLFW;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Stream;
 
 /** Client side of the equipment: keys, screens, the helmet's display and scan, item model states and the energy bolt. */
 public final class ClientGear {
     static final KeyMapping MODE = key("mode", GLFW.GLFW_KEY_R), VIBE = key("vibe_mode", GLFW.GLFW_KEY_V), GEAR = key("gear", GLFW.GLFW_KEY_G), PACK = key("backpack", GLFW.GLFW_KEY_B);
     private static final int SCAN = 14;
+    /** The chestplate, as a slot of the inventory. */
+    private static final int CHEST = 38;
 
     private record Ore(Component name, BlockPos at, double distance) {}
     private static List<Ore> ores = List.of();
 
     private ClientGear() {}
 
-    /** Both for the client demo. */
+    // For the client demo
+
     public static String seen() { return ores.toString(); }
-    public static net.minecraft.client.gui.screens.Screen screen(String name) {
-        return switch (name) { case "setup" -> new SetupScreen(); case "connections" -> new ConnectionsScreen(null); case "settings" -> new SettingsScreen(null); case "navigator" -> new NavigatorScreen(); case "chat" -> ClaudeChatScreen.sample(false); case "picker" -> ClaudeChatScreen.sample(true);
-            case "models" -> new ModelScreen(new SetupScreen(), java.util.stream.Stream.of("opus", "sonnet", "haiku").map(m -> new dev.vibecraft.ai.ModelInfo(m, m, new dev.vibecraft.ai.Capabilities())).toList(), "opus", m -> { }); default -> new GearScreen(null); };
+
+    /** What one of our screens says at the bottom. */
+    public static String message(Screen screen) { return screen instanceof VibeScreen s ? s.message.getString() : ""; }
+
+    public static Screen screen(String name) {
+        return switch (name) {
+            case "setup" -> new SetupScreen();
+            case "connections" -> new ConnectionsScreen(null);
+            case "settings" -> new SettingsScreen(null);
+            case "navigator" -> new NavigatorScreen();
+            case "chat" -> ClaudeChatScreen.sample(false);
+            case "picker" -> ClaudeChatScreen.sample(true);
+            case "models" -> new ModelScreen(new SetupScreen(), Stream.of("opus", "sonnet", "haiku").map(m -> new ModelInfo(m, m, new Capabilities())).toList(), "opus", m -> { });
+            default -> new GearScreen(null);
+        };
     }
 
     private static KeyMapping key(String name, int code) { return new KeyMapping("key.vibecraft." + name, code, "VibeCraft"); }
 
     static void init(IEventBus modBus) {
         modBus.addListener((RegisterKeyMappingsEvent e) -> { for (KeyMapping k : List.of(MODE, VIBE, GEAR, PACK)) e.register(k); });
-        modBus.addListener((RegisterMenuScreensEvent e) -> { e.register(Backpack.MENU.get(), BackpackScreen::new); e.register(VibeForge.MENU.get(), ForgeScreen::new); });
+        modBus.addListener((RegisterMenuScreensEvent e) -> {
+            e.register(Backpack.MENU.get(), BackpackScreen::new);
+            e.register(VibeForge.MENU.get(), ForgeScreen::new);
+        });
         modBus.addListener((EntityRenderersEvent.RegisterRenderers e) -> e.registerEntityRenderer(VibeRanged.BOLT.get(), BoltRenderer::new));
         modBus.addListener((RegisterGuiLayersEvent e) -> e.registerAboveAll(ResourceLocation.fromNamespaceAndPath("vibecraft", "helmet"), ClientGear::hud));
-        modBus.addListener((net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent e) -> e.registerItem(new VibeArmorModel.Extension(), VibeGear.HELMET.get(), VibeGear.CHESTPLATE.get(), VibeGear.LEGGINGS.get(), VibeGear.BOOTS.get()));
+        modBus.addListener((RegisterClientExtensionsEvent e) -> e.registerItem(new VibeArmorModel.Extension(), VibeGear.HELMET.get(), VibeGear.CHESTPLATE.get(), VibeGear.LEGGINGS.get(), VibeGear.BOOTS.get()));
         modBus.addListener((FMLClientSetupEvent e) -> e.enqueueWork(ClientGear::models));
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> tick());
     }
@@ -91,16 +117,19 @@ public final class ClientGear {
         Minecraft mc = Minecraft.getInstance();
         Player p = mc.player;
         if (p == null) { ores = List.of(); return; }
-        while (MODE.consumeClick()) if (mc.screen == null) {
-            var held = Abilities.of(p.getMainHandItem());
-            boolean off = held.isEmpty();
-            var all = off ? Abilities.of(p.getOffhandItem()) : held;
-            if (!all.isEmpty()) send(off ? 40 : p.getInventory().selected, p.isShiftKeyDown() && all.size() > 1 ? all.get(1).id() : "");
-        }
-        while (VIBE.consumeClick()) if (mc.screen == null && VibeGear.wearsFullSet(p)) send(38, "vibe_mode");
+        while (MODE.consumeClick()) if (mc.screen == null) nextMode(p);
+        while (VIBE.consumeClick()) if (mc.screen == null && VibeGear.wearsFullSet(p)) send(CHEST, "vibe_mode");
         while (GEAR.consumeClick()) if (mc.screen == null) mc.setScreen(new GearScreen(null));
         while (PACK.consumeClick()) if (mc.screen == null) PacketDistributor.sendToServer(new Navigator.Action("backpack", 0, ""));
         if (p.tickCount % 20 == 0 && !mc.isPaused()) ores = VibeMode.scan(p).equals("creatures_ores") ? findOres(p) : List.of();
+    }
+
+    /** Of the item in the main hand, or else the other one. Sneaking changes its second ability. */
+    private static void nextMode(Player p) {
+        var held = Abilities.of(p.getMainHandItem());
+        boolean off = held.isEmpty();
+        var all = off ? Abilities.of(p.getOffhandItem()) : held;
+        if (!all.isEmpty()) send(off ? Inventory.SLOT_OFFHAND : p.getInventory().selected, p.isShiftKeyDown() && all.size() > 1 ? all.get(1).id() : "");
     }
 
     private static void send(int slot, String ability) { PacketDistributor.sendToServer(new Abilities.Change(slot, ability, "")); }
@@ -143,15 +172,16 @@ public final class ClientGear {
             y += 10;
             g.drawString(font, value.equals("on") || value.equals("off") ? a.title().copy().append(": ").append(a.title(value)) : a.title(value), x + 8, y, Style.BLUE, true);
         }
-        g.drawString(font, p.getBlockX() + " " + p.getBlockY() + " " + p.getBlockZ() + "  " + p.getDirection().getName().substring(0, 1).toUpperCase(java.util.Locale.ROOT), x + 8, y + 10, Style.DIM, true);
-        for (int i = 0; i < ores.size(); i++) {
-            Ore o = ores.get(i);
-            int dy = o.at.getY() - p.getBlockY();
-            // An arrow relative to where the player looks.
-            double turn = Mth.wrapDegrees(Math.toDegrees(Math.atan2(o.at.getZ() + 0.5 - p.getZ(), o.at.getX() + 0.5 - p.getX())) - 90 - p.getYRot());
-            String arrow = "↑↗→↘↓↙←↖".substring(Math.floorMod((int) Math.round(turn / 45), 8)).substring(0, 1);
-            g.drawString(font, Component.literal(arrow + " ").append(o.name).append(" " + (int) o.distance + " m" + (dy == 0 ? "" : dy > 0 ? " ▲" + dy : " ▼" + -dy)), x + 8, y + 20 + i * 10, Style.DIM, true);
-        }
+        g.drawString(font, p.getBlockX() + " " + p.getBlockY() + " " + p.getBlockZ() + "  " + p.getDirection().getName().substring(0, 1).toUpperCase(Locale.ROOT), x + 8, y + 10, Style.DIM, true);
+        for (int i = 0; i < ores.size(); i++) g.drawString(font, describe(ores.get(i), p), x + 8, y + 20 + i * 10, Style.DIM, true);
+    }
+
+    /** With an arrow relative to where the player looks. */
+    private static Component describe(Ore o, Player p) {
+        int dy = o.at.getY() - p.getBlockY();
+        double turn = Mth.wrapDegrees(Math.toDegrees(Math.atan2(o.at.getZ() + 0.5 - p.getZ(), o.at.getX() + 0.5 - p.getX())) - 90 - p.getYRot());
+        char arrow = "↑↗→↘↓↙←↖".charAt(Math.floorMod((int) Math.round(turn / 45), 8));
+        return Component.literal(arrow + " ").append(o.name).append(" " + (int) o.distance + " m" + (dy == 0 ? "" : dy > 0 ? " ▲" + dy : " ▼" + -dy));
     }
 
     /** A glowing dart: a bright core inside a soft shell. */
@@ -175,7 +205,7 @@ public final class ClientGear {
             super.render(b, yaw, partial, pose, buffers, LightTexture.FULL_BRIGHT);
         }
 
-        private static void box(PoseStack pose, com.mojang.blaze3d.vertex.VertexConsumer out, float r, float l, int rgb, int alpha) {
+        private static void box(PoseStack pose, VertexConsumer out, float r, float l, int rgb, int alpha) {
             float[][] c = {{-r, -r, -l}, {r, -r, -l}, {r, r, -l}, {-r, r, -l}, {-r, -r, l}, {r, -r, l}, {r, r, l}, {-r, r, l}};
             for (int[] f : new int[][]{{3, 2, 1, 0}, {4, 5, 6, 7}, {0, 1, 5, 4}, {2, 3, 7, 6}, {1, 2, 6, 5}, {3, 0, 4, 7}})
                 for (int i : f) out.addVertex(pose.last(), c[i][0], c[i][1], c[i][2]).setColor(rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255, alpha);

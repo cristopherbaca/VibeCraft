@@ -9,14 +9,17 @@ import dev.vibecraft.ai.Connections;
 import dev.vibecraft.ai.ToolRunner;
 import dev.vibecraft.auth.CredentialStore;
 import dev.vibecraft.mod.VibeCraft;
+import dev.vibecraft.runtime.ActionResult;
+import dev.vibecraft.runtime.Source;
+import dev.vibecraft.tool.ToolException;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.io.IOException;
-import java.security.SecureRandom;
-import java.util.HexFormat;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * Lets an MCP client outside the game, such as Claude Desktop or an editor, use the same tools as the AI in the game.
@@ -81,9 +84,7 @@ public final class ExternalMcp implements ToolRunner, AutoCloseable {
         String saved = CredentialStore.canSave() ? CredentialStore.saved(KEY) : null;
         if (saved != null && !saved.isBlank()) return saved;
         if (running != null) return running.http.token();
-        byte[] secret = new byte[32];
-        new SecureRandom().nextBytes(secret);
-        String made = HexFormat.of().formatHex(secret);
+        String made = McpServer.newToken();
         if (CredentialStore.canSave()) CredentialStore.save(KEY, made);
         return made;
     }
@@ -100,17 +101,23 @@ public final class ExternalMcp implements ToolRunner, AutoCloseable {
 
     @Override
     public synchronized Result run(String name, JsonObject input) {
-        try { service.engine.checkControl(dev.vibecraft.runtime.Source.EXTERNAL); }
-        catch (dev.vibecraft.tool.ToolException e) { return new Result(dev.vibecraft.runtime.ActionResult.error(e.code(), e.getMessage()).json().toString(), true); }
+        try { service.engine.checkControl(Source.EXTERNAL); }
+        catch (ToolException e) { return new Result(ActionResult.error(e.code(), e.getMessage()).json().toString(), true); }
         AgentTask task;
         try { task = session(); }
         catch (AiException e) { return new Result(e.getMessage(), true); }
-        catch (Exception e) { return new Result("The game is not ready.", true); }
+        catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return new Result("The game is closing.", true);
+        } catch (ExecutionException | TimeoutException | RuntimeException e) {
+            VibeCraft.LOGGER.warn("A session for an outside MCP client could not start", e);
+            return new Result("The game is not ready.", true);
+        }
         try { return service.runner(task).run(name, input); }
         finally { last = System.currentTimeMillis(); }
     }
 
-    private AgentTask session() throws Exception {
+    private AgentTask session() throws AiException, InterruptedException, ExecutionException, TimeoutException {
         if (session != null && !session.isCancelled()) return session;
         end();
         // The owner of the world, or the first administrator online. Without one there is nobody the work could belong to.
@@ -120,7 +127,7 @@ public final class ExternalMcp implements ToolRunner, AutoCloseable {
             AgentTask t = service.newTask(p.serverLevel(), p.blockPosition(), p.getDirection(), readOnly, m -> game.execute(() -> p.sendSystemMessage(Component.literal(m))));
             t.playerId = p.getUUID();
             t.planned = true;
-            t.source = dev.vibecraft.runtime.Source.EXTERNAL;
+            t.source = Source.EXTERNAL;
             p.displayClientMessage(Component.translatable("message.vibecraft.mcp_session"), true);
             return t;
         }).get(10, TimeUnit.SECONDS);

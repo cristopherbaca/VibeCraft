@@ -2,6 +2,7 @@ package dev.vibecraft.ui;
 
 import dev.vibecraft.ai.Connection;
 import dev.vibecraft.ai.Connections;
+import dev.vibecraft.ai.Providers;
 import dev.vibecraft.mod.VibeCraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -65,7 +66,9 @@ public final class ConnectionsScreen extends VibeScreen {
     private void check(List<Connection> list) {
         if (list.isEmpty()) return;
         work(() -> {
-            var threads = list.stream().map(c -> Thread.ofVirtual().start(() -> { try { all.check(c); } catch (InterruptedException ignored) { } })).toList();
+            List<Thread> threads = list.stream().map(c -> Thread.ofVirtual().start(() -> {
+                try { all.check(c); } catch (InterruptedException e) { Thread.currentThread().interrupt(); } // not expected: they finish even when the screen is closed
+            })).toList();
             for (Thread t : threads) t.join();
             return Component.empty();
         });
@@ -83,7 +86,8 @@ public final class ConnectionsScreen extends VibeScreen {
             if (active) g.fill(x - 4, y - 2, x - 3, y + ROW - 7, Style.BLUE);
             Style.icon(g, c.provider, x, y + 1, active ? Style.TEXT : Style.DIM);
             Style.dot(g, x + 15, y + 4, switch (s.state()) { case READY -> Style.GREEN; case FAILED -> Style.RED; case CHECKING -> Style.CYAN; case UNKNOWN -> Style.FAINT; });
-            String place = text(dev.vibecraft.ai.Providers.all().stream().anyMatch(q -> q.id().equals(c.provider) && q.runsLocally()) ? "connections.local" : "connections.cloud").getString(), tag = active ? text("connections.active").getString() + " · " + place : place;
+            String place = text(Providers.all().stream().anyMatch(q -> q.id().equals(c.provider) && q.runsLocally()) ? "connections.local" : "connections.cloud").getString();
+            String tag = active ? text("connections.active").getString() + " · " + place : place;
             g.drawString(font, fit(c.title(), width - 40 - font.width(tag)), x + 24, y + 1, Style.TEXT, false);
             g.drawString(font, tag, x + width - font.width(tag), y + 1, active ? Style.BLUE : Style.DIM, false);
             g.drawString(font, fit(s.text(), width - 4 * 47 - 6), x, y + 17, Style.DIM, false);
