@@ -16,10 +16,12 @@
 | Undo did not bring back an animal or a picture | Undo restores blocks and their contents, and removes glue, vehicles and creatures the AI made. It does not restore other entities, or take back commands such as `/give` or `/time`. |
 | Flying does not smash anything | Wear all four armor pieces, tap space twice, then hold sprint **and** forward. |
 | Punching does nothing special | Your hand must be empty, and you must be flying. |
-
-Details are in `logs/latest.log`; search for `vibecraft`. Keys are never written there.
 | "Offline" although the AI works elsewhere | Open `/vibe connections`, press *Check all*, and read the message. Local programs have to be running before you press *Reconnect*. |
 | A local model answers but builds nothing | Choose a larger model that supports tools, and give it more context in the connection's settings. |
 | An MCP client cannot connect | Turn it on in *Settings*, copy the access again, and keep the world open. Someone who may use `/vibe` has to be in the world. |
 | The sword does not kill a player | That is the default. See `eliminatePlayers` in `config/vibecraft/equipment.json`. |
 | R, V, G or B do something else | Another mod uses the same key. Change it in Controls under VibeCraft. |
+| Connections are gone, and there is a `config/vibecraft/connections.json.broken` | The file was not valid JSON and was set aside. Repair it and put it back, or run `/vibe setup`. Keys are not in it and are not lost. |
+| Automations are gone, and the world's `vibecraft` folder has an `automations.json.broken` | Entries in the file were damaged. VibeCraft kept a copy under that name and went on with the others. Close the world, repair the copy, and put it in place of `automations.json`. |
+
+Details are in `logs/latest.log`; search for `vibecraft`. Keys are never written there.

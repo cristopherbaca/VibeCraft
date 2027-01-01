@@ -10,22 +10,28 @@ import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.level.block.SoundType;
-import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
 import net.minecraft.world.Clearable;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.Property;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 /** Validates and performs block placement. Every block the AI places goes through here. */
 public final class Builder {
+    private static final int EFFECTS_PER_TICK = 3, MAX_EXAMPLES = 10;
+
     private Builder() {}
 
     /** Accepts "namespace:block" or "namespace:block[prop=value]". Block entity data is not accepted. */
@@ -51,56 +57,69 @@ public final class Builder {
         confirmRemoval(task, plan);
 
         ServerLevel level = task.level;
-        List<Runnable> jobs = new ArrayList<>(plan.size() * 2);
-        // Bottom up and from the middle outwards; clearing goes from the top down.
-        BoundingBox around = BoundingBox.encapsulatingPositions(plan.keySet()).orElse(new BoundingBox(task.origin));
-        BlockPos middle = around.getCenter();
-        List<Map.Entry<BlockPos, BlockState>> order = new ArrayList<>(plan.entrySet());
-        order.sort(java.util.Comparator.<Map.Entry<BlockPos, BlockState>>comparingInt(e -> e.getValue().isAir() ? -100_000 - e.getKey().getY() : e.getKey().getY())
-                .thenComparingDouble(e -> e.getKey().distSqr(new BlockPos(middle.getX(), e.getKey().getY(), middle.getZ()))));
-        int ticks = switch (task.config.buildSpeed) { case "instant" -> 1; case "cinematic" -> Math.min(240, 12 + order.size() / 2); default -> Math.min(40, 5 + order.size() / 8); };
-        int pace = ticks == 1 ? Integer.MAX_VALUE : (order.size() + ticks - 1) / ticks, every = Math.max(1, pace / 3);
-        task.stepDone = 0;
-        task.stepTotal = order.size();
-        List<Runnable> placing = new ArrayList<>(order.size());
-        order.forEach(entry -> placing.add(() -> {
+        List<Map.Entry<BlockPos, BlockState>> order = order(task, plan);
+        int ticks = ticks(task.config.buildSpeed, order.size());
+        int pace = ticks == 1 ? Integer.MAX_VALUE : (order.size() + ticks - 1) / ticks, effectEvery = Math.max(1, pace / EFFECTS_PER_TICK);
+        List<Runnable> placing = new ArrayList<>(order.size()), connecting = new ArrayList<>(plan.size());
+        for (var entry : order) placing.add(() -> {
             BlockPos pos = entry.getKey();
             BlockState state = entry.getValue();
             task.cursor = pos;
             int n = ++task.stepDone;
             if (level.getBlockState(pos) == state) return;
-            if (ticks > 1 && n % every == 0) effect(level, pos, state.isAir() ? level.getBlockState(pos) : state, !state.isAir());
+            if (ticks > 1 && n % effectEvery == 0) effect(level, pos, state.isAir() ? level.getBlockState(pos) : state, !state.isAir());
             task.history.record(pos);
             Clearable.tryClear(level.getBlockEntity(pos)); // replaced containers must not spill their contents
             level.setBlock(pos, state, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
-        }));
-        plan.forEach((pos, state) -> jobs.add(() -> {
-            BlockState now = level.getBlockState(pos);
-            BlockState shaped = Block.updateFromNeighbourShapes(now, level, pos);
+        });
+        for (BlockPos pos : plan.keySet()) connecting.add(() -> {
+            BlockState now = level.getBlockState(pos), shaped = Block.updateFromNeighbourShapes(now, level, pos);
             if (shaped != now) level.setBlock(pos, shaped, Block.UPDATE_ALL);
             level.blockUpdated(pos, shaped.getBlock());
-        }));
-        task.inTicks(placing, pace);
-        task.inTicks(jobs);
-        task.stepTotal = 0;
-        task.placed += plan.size();
-
-        return task.onServer(() -> {
-            int wrong = 0;
-            JsonArray examples = new JsonArray();
-            for (var e : plan.entrySet()) {
-                BlockState now = level.getBlockState(e.getKey());
-                if (now.is(e.getValue().getBlock())) continue;
-                if (wrong++ < 10) examples.add(Json.object("pos", e.getKey(), "wanted", name(e.getValue()), "found", name(now)));
-            }
-            JsonObject r = Json.object("placed", plan.size() - wrong, "total_changed_by_this_request", task.history.size());
-            if (wrong > 0) {
-                r.addProperty("not_as_requested", wrong);
-                r.add("examples", examples);
-                r.addProperty("hint", "These broke or changed right away, usually because they lack support. Place the supporting block first or fix facing/face.");
-            }
-            return r;
         });
+        task.stepDone = 0;
+        task.stepTotal = order.size();
+        try {
+            task.inTicks(placing, pace);
+            task.inTicks(connecting);
+        } finally { task.stepTotal = 0; }
+        task.placed += plan.size();
+        return task.onServer(() -> compare(task, plan));
+    }
+
+    /** Bottom up and from the middle outwards; clearing goes first, and from the top down. */
+    private static List<Map.Entry<BlockPos, BlockState>> order(AgentTask task, Map<BlockPos, BlockState> plan) {
+        BlockPos middle = BoundingBox.encapsulatingPositions(plan.keySet()).orElse(new BoundingBox(task.origin)).getCenter();
+        List<Map.Entry<BlockPos, BlockState>> order = new ArrayList<>(plan.entrySet());
+        order.sort(Comparator.<Map.Entry<BlockPos, BlockState>>comparingInt(e -> e.getValue().isAir() ? -100_000 - e.getKey().getY() : e.getKey().getY())
+                .thenComparingDouble(e -> Mth.lengthSquared(e.getKey().getX() - middle.getX(), (double) e.getKey().getZ() - middle.getZ())));
+        return order;
+    }
+
+    /** Over how many ticks a step is spread, so that it can be watched. The time limit per tick may stretch it. */
+    private static int ticks(String speed, int blocks) {
+        return switch (speed) {
+            case "instant" -> 1;
+            case "cinematic" -> Math.min(240, 12 + blocks / 2);
+            default -> Math.min(40, 5 + blocks / 8);
+        };
+    }
+
+    private static JsonObject compare(AgentTask task, Map<BlockPos, BlockState> plan) {
+        int wrong = 0;
+        JsonArray examples = new JsonArray();
+        for (var e : plan.entrySet()) {
+            BlockState now = task.level.getBlockState(e.getKey());
+            if (now.is(e.getValue().getBlock())) continue;
+            if (wrong++ < MAX_EXAMPLES) examples.add(Json.object("pos", e.getKey(), "wanted", name(e.getValue()), "found", name(now)));
+        }
+        JsonObject r = Json.object("placed", plan.size() - wrong, "total_changed_by_this_request", task.history.size());
+        if (wrong > 0) {
+            r.addProperty("not_as_requested", wrong);
+            r.add("examples", examples);
+            r.addProperty("hint", "These broke or changed right away, usually because they lack support. Place the supporting block first or fix facing/face.");
+        }
+        return r;
     }
 
     private static void effect(ServerLevel level, BlockPos pos, BlockState state, boolean placed) {
@@ -113,7 +132,7 @@ public final class Builder {
 
     /** What the plan would do, without doing it. */
     private static JsonObject preview(AgentTask task, Map<BlockPos, BlockState> plan) throws InterruptedException {
-        Map<String, Integer> lost = new java.util.TreeMap<>(), added = new java.util.TreeMap<>();
+        Map<String, Integer> lost = new TreeMap<>(), added = new TreeMap<>();
         int[] changed = {0};
         List<Runnable> jobs = new ArrayList<>(plan.size());
         plan.forEach((pos, state) -> jobs.add(() -> {
@@ -152,5 +171,5 @@ public final class Builder {
         return props.isEmpty() ? id : id + "[" + String.join(",", props) + "]";
     }
 
-    public static <T extends Comparable<T>> String value(BlockState s, net.minecraft.world.level.block.state.properties.Property<T> p) { return p.getName(s.getValue(p)); }
+    public static <T extends Comparable<T>> String value(BlockState s, Property<T> p) { return p.getName(s.getValue(p)); }
 }

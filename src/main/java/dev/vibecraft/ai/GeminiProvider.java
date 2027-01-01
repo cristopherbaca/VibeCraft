@@ -4,6 +4,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -25,10 +27,11 @@ final class GeminiProvider implements AiProvider {
     private Http http(Connection c, Supplier<String> key) throws AiException { return new Http(this, c, key, "x-goog-api-key", "", Map.of()); }
 
     @Override public List<ModelInfo> models(Connection c, Supplier<String> key) throws AiException, InterruptedException {
+        Http http = http(c, key);
         List<ModelInfo> out = new ArrayList<>();
         String page = "";
         do {
-            JsonObject r = http(c, key).get("/models?pageSize=1000" + (page.isEmpty() ? "" : "&pageToken=" + java.net.URLEncoder.encode(page, java.nio.charset.StandardCharsets.UTF_8)));
+            JsonObject r = http.get("/models?pageSize=1000" + (page.isEmpty() ? "" : "&pageToken=" + URLEncoder.encode(page, StandardCharsets.UTF_8)));
             for (JsonElement e : list(r, "models")) {
                 JsonObject m = e.getAsJsonObject();
                 String id = str(m, "name").replaceFirst("^models/", ""), methods = list(m, "supportedGenerationMethods").toString();
@@ -70,7 +73,7 @@ final class GeminiProvider implements AiProvider {
         private JsonObject body() {
             JsonObject b = obj("model", request.model(), "system_instruction", request.system(), "input", input, "store", false);
             if (!tools.isEmpty()) b.add("tools", tools);
-            if (optional.contains("thinking")) b.add("generation_config", obj("thinking_level", request.effort().matches("low|medium") ? request.effort() : "high"));
+            if (optional.contains("thinking")) b.add("generation_config", obj("thinking_level", effort(request)));
             return b;
         }
 

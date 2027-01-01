@@ -1,5 +1,8 @@
 package dev.vibecraft.auth;
 
+import com.sun.jna.platform.win32.Crypt32Util;
+import dev.vibecraft.mod.VibeCraft;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -21,8 +24,10 @@ public final class CredentialStore {
     }
 
     private static final String SERVICE = "VibeCraft";
-    /** Names of this mod before version 3.0, whose only account was the Claude key. */
-    private static final String[] OLD_SERVICES = {"VibeCreator", "VibeBuilding"};
+    /** Names under which versions before 3.0 saved their only account, the Claude key. */
+    private static final String[] OLD_SERVICES = {SERVICE, "VibeCreator", "VibeBuilding"};
+    /** Long enough to answer the system's question whether VibeCraft may use the key. */
+    private static final int ANSWER_SECONDS = 120;
     private static final String OLD_ACCOUNT = "anthropic-api-key";
     private static final Vault VAULT = vault();
     private static final Map<String, String> CACHE = new ConcurrentHashMap<>();
@@ -48,20 +53,21 @@ public final class CredentialStore {
             try {
                 String k = VAULT.get(c);
                 return k == null ? "" : k.strip();
-            } catch (IOException e) { return ""; }
+            } catch (IOException e) { // not remembered: the key store may only have been locked
+                VibeCraft.LOGGER.warn("The key of \"{}\" could not be read: {}", c, e.getMessage());
+                return null;
+            }
         });
-        return hit.isEmpty() ? null : hit;
+        return hit == null || hit.isEmpty() ? null : hit;
     }
 
     /** The key an earlier version saved for Claude, or null. */
     public static String oldClaudeKey() {
         if (!(VAULT instanceof Mac mac)) return null;
-        try {
-            for (String service : new String[]{SERVICE, OLD_SERVICES[0], OLD_SERVICES[1]}) {
-                String k = mac.find(service, OLD_ACCOUNT);
-                if (k != null) return k;
-            }
-        } catch (IOException ignored) { }
+        for (String service : OLD_SERVICES) try {
+            String k = mac.find(service, OLD_ACCOUNT);
+            if (k != null) return k;
+        } catch (IOException e) { VibeCraft.LOGGER.warn("The key of an earlier version could not be read: {}", e.getMessage()); }
         return null;
     }
 
@@ -81,7 +87,7 @@ public final class CredentialStore {
     }
 
     public static void deleteOldClaudeKey() throws IOException {
-        if (VAULT instanceof Mac) for (String service : new String[]{SERVICE, OLD_SERVICES[0], OLD_SERVICES[1]}) run(null, "/usr/bin/security", "delete-generic-password", "-s", service, "-a", OLD_ACCOUNT);
+        if (VAULT instanceof Mac) for (String service : OLD_SERVICES) run(null, "/usr/bin/security", "delete-generic-password", "-s", service, "-a", OLD_ACCOUNT);
     }
 
     private static Vault vault() {
@@ -94,10 +100,12 @@ public final class CredentialStore {
 
     private record Mac() implements Vault {
         private static final String TOOL = "/usr/bin/security";
+        private static final int NOT_FOUND = 44;
 
         String find(String service, String account) throws IOException {
             Output o = run(null, TOOL, "find-generic-password", "-s", service, "-a", account, "-w");
-            return o.code == 0 && !o.text.isBlank() ? o.text.strip() : null;
+            if (o.code != 0 && o.code != NOT_FOUND) throw new IOException("The Keychain did not give out the key (error " + o.code + ").");
+            return o.text.isBlank() ? null : o.text.strip();
         }
         @Override public String get(String account) throws IOException { return find(SERVICE, account); }
         @Override public void put(String account, String key) throws IOException {
@@ -116,15 +124,15 @@ public final class CredentialStore {
         @Override public String get(String account) throws IOException {
             Path f = file(account);
             if (!Files.exists(f)) return null;
-            try { return new String(com.sun.jna.platform.win32.Crypt32Util.cryptUnprotectData(Files.readAllBytes(f)), StandardCharsets.UTF_8); }
-            catch (RuntimeException | LinkageError e) { throw new IOException("Windows could not decrypt the key."); }
+            try { return new String(Crypt32Util.cryptUnprotectData(Files.readAllBytes(f)), StandardCharsets.UTF_8); }
+            catch (RuntimeException | LinkageError e) { throw new IOException("Windows could not decrypt the key.", e); }
         }
         @Override public void put(String account, String key) throws IOException {
             try {
-                byte[] secret = com.sun.jna.platform.win32.Crypt32Util.cryptProtectData(key.getBytes(StandardCharsets.UTF_8));
+                byte[] secret = Crypt32Util.cryptProtectData(key.getBytes(StandardCharsets.UTF_8));
                 Files.createDirectories(file(account).getParent());
                 Files.write(file(account), secret);
-            } catch (RuntimeException | LinkageError e) { throw new IOException("Windows could not encrypt the key."); }
+            } catch (RuntimeException | LinkageError e) { throw new IOException("Windows could not encrypt the key.", e); }
         }
         @Override public void delete(String account) throws IOException { Files.deleteIfExists(file(account)); }
     }
@@ -144,14 +152,14 @@ public final class CredentialStore {
 
     private static Output run(String stdin, String... command) throws IOException {
         Process p = new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.DISCARD).start();
-        try (var in = p.getOutputStream()) { if (stdin != null) in.write(stdin.getBytes(StandardCharsets.UTF_8)); }
-        String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         try {
-            if (!p.waitFor(30, TimeUnit.SECONDS)) { p.destroyForcibly(); throw new IOException("The key store did not respond."); }
+            try (var in = p.getOutputStream()) { if (stdin != null) in.write(stdin.getBytes(StandardCharsets.UTF_8)); }
+            // Waits before it reads, or the limit would not count. A key is far smaller than the pipe's buffer.
+            if (!p.waitFor(ANSWER_SECONDS, TimeUnit.SECONDS)) throw new IOException("The key store did not respond.");
+            return new Output(p.exitValue(), new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new IOException("Interrupted");
-        }
-        return new Output(p.exitValue(), out);
+            throw new IOException("Interrupted", e);
+        } finally { p.destroyForcibly(); }
     }
 }

@@ -3,16 +3,18 @@ package dev.vibecraft.gametest;
 import dev.vibecraft.item.VibeGear;
 import dev.vibecraft.mod.VibeCraft;
 import dev.vibecraft.ui.ClaudeChatScreen;
+import dev.vibecraft.ui.ClientGear;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.entity.EntitySelector;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
@@ -22,6 +24,8 @@ import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.common.NeoForge;
+
+import java.util.List;
 
 /** Development only: plays through the client features and takes screenshots. ./gradlew runClient -Pdemo="what to build" */
 public final class ClientDemo {
@@ -55,7 +59,7 @@ public final class ClientDemo {
         if (PROMPT.startsWith("open:")) { // a world of an older version: what became of its items?
             if (ticks == 40) server.execute(() -> {
                 var p = server.getPlayerList().getPlayers().getFirst();
-                java.util.List<String> found = new java.util.ArrayList<>();
+                List<String> found = new java.util.ArrayList<>();
                 for (var slot : EquipmentSlot.values()) if (!p.getItemBySlot(slot).isEmpty()) found.add(BuiltInRegistries.ITEM.getKey(p.getItemBySlot(slot).getItem()).toString());
                 found.add("block " + BuiltInRegistries.BLOCK.getKey(p.level().getBlockState(new net.minecraft.core.BlockPos(2, -58, 2)).getBlock()));
                 if (p.level().getBlockEntity(new net.minecraft.core.BlockPos(3, -58, 2)) instanceof net.minecraft.world.Container c) for (int i = 0; i < 6; i++) if (!c.getItem(i).isEmpty()) found.add(c.getItem(i).getCount() + " " + BuiltInRegistries.ITEM.getKey(c.getItem(i).getItem()));
@@ -89,7 +93,7 @@ public final class ClientDemo {
             try {
                 var pages = CreativeModeInventoryScreen.class.getDeclaredField("pages");
                 pages.setAccessible(true);
-                for (Object page : (java.util.List<?>) pages.get(screen))
+                for (Object page : (List<?>) pages.get(screen))
                     if (((net.neoforged.neoforge.client.gui.CreativeTabsScreenPage) page).getVisibleTabs().contains(tab)) screen.setCurrentPage((net.neoforged.neoforge.client.gui.CreativeTabsScreenPage) page);
                 var select = CreativeModeInventoryScreen.class.getDeclaredMethod("selectTab", CreativeModeTab.class);
                 select.setAccessible(true);
@@ -128,6 +132,21 @@ public final class ClientDemo {
         if (ticks == busySince + 25) { mc.setScreen(null); mc.options.hideGui = true; }
         if (ticks == busySince + 60) shot(mc, "result");
         if (ticks == busySince + 70) mc.stop();
+    }
+
+    /** Presses the button once around: reading, building, and off as before. */
+    private static boolean settingsExplainAccess(Minecraft mc) {
+        var screen = ClientGear.screen("settings");
+        mc.setScreen(screen);
+        boolean all = true;
+        for (int i = 0; i < 3; i++) {
+            String before = VibeCraft.connections().externalMcp();
+            String label = Component.translatable("gui.vibecraft.settings.mcp." + before).getString();
+            for (var w : List.copyOf(screen.children())) if (w instanceof AbstractButton b && b.getMessage().getString().equals(label)) { b.onPress(); break; }
+            all &= !VibeCraft.connections().externalMcp().equals(before) && !ClientGear.message(screen).isEmpty();
+        }
+        mc.setScreen(null);
+        return all;
     }
 
     /** What needs a real player and a real client: the opt-in, player actions, client actions, and behavior that outlives the world. */
@@ -170,6 +189,7 @@ public final class ClientDemo {
             call.apply("set_client_view", new Object[]{"camera", "behind", "hud", false});
             check.accept("set_client_view", mc.options.getCameraType() == CameraType.THIRD_PERSON_BACK && mc.options.hideGui);
             check.accept("take_screenshot", java.nio.file.Files.size(mc.gameDirectory.toPath().resolve(call.apply("take_screenshot", new Object[]{"name", "demo"}).get("file").getAsString())) > 1000);
+            check.accept("settings explain the access of outside programs", mc.submit(() -> settingsExplainAccess(mc)).join());
             service.config.confirmScripts = false;
             call.apply("write_script", new Object[]{"id", "demo_timer", "description", "Counts", "permissions", new com.google.gson.JsonArray(), "source", "vibe.every(20, () => vibe.store.set('n', vibe.store.get('n', 0) + 1))"});
             check.accept("script runs", call.apply("run_script", new Object[]{"id", "demo_timer"}).get("keeps_running").getAsBoolean());
@@ -228,7 +248,7 @@ public final class ClientDemo {
         if (t % 14 == 12) shot(mc, "inspect-" + names[view]);
     }
 
-    private static final java.util.List<String> HELD = java.util.List.of("vibe_axe", "vibe_bow", "vibe_crossbow", "vibe_shield", "vibe_staff", "vibe_gauntlet"), SCREENS = java.util.List.of("setup", "connections", "settings", "gear", "navigator", "chat", "picker", "models", "backpack", "forge");
+    private static final List<String> HELD = java.util.List.of("vibe_axe", "vibe_bow", "vibe_crossbow", "vibe_shield", "vibe_staff", "vibe_gauntlet"), SCREENS = java.util.List.of("setup", "connections", "settings", "gear", "navigator", "chat", "picker", "models", "backpack", "forge");
 
     /** Every kind of item in hand, the helmet's display, all screens, and the armor with Vibe Mode off. */
     private static void gear(Minecraft mc, net.minecraft.server.MinecraftServer server) {
@@ -263,7 +283,7 @@ public final class ClientDemo {
             if (t % 14 == 3 && (n == 1 || n == 3)) mc.options.keyUse.setDown(true);
             if (t % 14 == 8) run.accept(p -> VibeCraft.LOGGER.info("[demo] server scan {} {}", dev.vibecraft.item.VibeMode.scan(p), p.getItemBySlot(EquipmentSlot.HEAD).getComponentsPatch()));
             if (t == 5 || t == 19) net.neoforged.neoforge.network.PacketDistributor.sendToServer(new dev.vibecraft.item.Abilities.Change(39, "scan", t == 5 ? "creatures" : "creatures_ores"));
-            if (t % 14 == 9) VibeCraft.LOGGER.info("[demo] client {} {} scan {}, ores seen {}, cows marked {}", mc.player.getItemBySlot(EquipmentSlot.HEAD).getComponentsPatch(), mc.player.inventoryMenu.getSlot(5).getItem().getComponentsPatch(), dev.vibecraft.item.VibeMode.scan(mc.player), dev.vibecraft.ui.ClientGear.seen(), java.util.stream.StreamSupport.stream(mc.level.entitiesForRendering().spliterator(), false).filter(mc::shouldEntityAppearGlowing).count());
+            if (t % 14 == 9) VibeCraft.LOGGER.info("[demo] client {} {} scan {}, ores seen {}, cows marked {}", mc.player.getItemBySlot(EquipmentSlot.HEAD).getComponentsPatch(), mc.player.inventoryMenu.getSlot(5).getItem().getComponentsPatch(), dev.vibecraft.item.VibeMode.scan(mc.player), ClientGear.seen(), java.util.stream.StreamSupport.stream(mc.level.entitiesForRendering().spliterator(), false).filter(mc::shouldEntityAppearGlowing).count());
             if (t % 14 == 10) shot(mc, "held-" + HELD.get(n));
             if (t % 14 == 11) mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
             if (t % 14 == 12) shot(mc, "third-" + HELD.get(n));
@@ -277,9 +297,9 @@ public final class ClientDemo {
                 case "backpack" -> run.accept(p -> dev.vibecraft.item.Backpack.open(p, p.getInventory().items.stream().filter(i -> i.is(dev.vibecraft.item.Backpack.BACKPACK)).findFirst().orElseThrow()));
                 case "forge" -> run.accept(p -> { var b = p.blockPosition().offset(-2, 0, 4); dev.vibecraft.item.VibeForge.BLOCK.get().defaultBlockState().useWithoutItem(p.level(), p, new net.minecraft.world.phys.BlockHitResult(b.getCenter(), net.minecraft.core.Direction.UP, b, false)); });
                 case "navigator" -> { run.accept(p -> { p.closeContainer(); p.setItemSlot(EquipmentSlot.MAINHAND, make.apply("vibe_compass")); dev.vibecraft.item.Navigator.act(p, new dev.vibecraft.item.Navigator.Action("add", 0, "Home")); }); mc.setScreen(null); }
-                default -> mc.setScreen(dev.vibecraft.ui.ClientGear.screen(name));
+                default -> mc.setScreen(ClientGear.screen(name));
             }
-            if (t % 14 == 4 && name.equals("navigator")) mc.setScreen(dev.vibecraft.ui.ClientGear.screen(name));
+            if (t % 14 == 4 && name.equals("navigator")) mc.setScreen(ClientGear.screen(name));
             if (t % 14 == 12) shot(mc, "screen-" + name);
             return;
         }

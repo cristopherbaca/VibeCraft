@@ -1,29 +1,33 @@
 # Architecture
 
 ```
-/vibe "…"  →  ClaudeCommand → PilotService → AiBackend ──(API, or Claude Code + McpServer)
-                                     │              ↕ tool calls
-                                     └── ToolRunner → ExecutionEngine → ActionRegistry → actions → TickQueue → world
+/vibe "…"  →  ClaudeCommand → PilotService → RequestRunner → AiBackend ──(API, or Claude Code + McpServer)
+                                     │                             ↕ tool calls
+                                     └────────── TaskTools → ExecutionEngine → ActionRegistry → actions → TickQueue → world
 ```
 
 | Package | Job |
 |---|---|
-| `command` | Command tree and prompt parsing |
-| `agent` | `PilotService` (running task, undo, tools, system prompt), `AgentTask` (one request: limits, cancel, questions) |
-| `ai` | Anthropic API loop and Claude Code backend |
+| `command` | `ClaudeCommand` (command tree), `PromptParser`, `PlayerWindow` (what the player sees: messages, chat screen, outline of the site) |
+| `agent` | `PilotService` (the running task, undo, start and stop), `RequestRunner` (one AI request: route, teamwork, fallback), `AgentTask` (limits, cancel, questions), `TaskTools` (the actions a task may use), `SessionTools` (plan, progress, questions, skills), `SystemPrompt`, `Conversation` |
+| `ai` | Providers, routing and the agent loop, see below; Claude Code as a backend |
 | `mcp` | Local tool server for Claude Code |
 | `action` | What can be done: the registry, permissions, and the event for other mods |
 | `runtime` | The engine every action goes through, log, limits, automations, rules, client actions. See [docs/RUNTIME.md](docs/RUNTIME.md) |
 | `script` | JavaScript in a sandbox. See [docs/SCRIPTING.md](docs/SCRIPTING.md) |
 | `tool` | Argument schemas and JSON helpers |
 | `world` | Reading, placing, undo history, tick-limited work queue |
-| `game` | Game commands, players, creatures and their behavior, environment, registry search |
+| `game` | `CommandTools` (game commands), `GameTools` (looking at the player, creatures and registries), players, creatures and their behavior, environment |
 | `item`, `mixin` | Armor and tools; `Superman` (server side of the flight), `ui/SupermanFlight` (client side), and the flying pose |
 | `discovery` | Mods, blocks, recipes, from the live registries |
 | `integration` | Create and Aeronautics knowledge; loaded only if the mod is there |
 | `skills`, `schematic`, `auth`, `config`, `ui` | Guides, `.nbt` files, keys, settings, setup screen and long chat input |
 
 **Threads.** The AI and tools run on their own thread. Anything touching the world goes through `AgentTask.onServer` (short reads) or `TickQueue` (writes, at most 20 ms per tick).
+
+**Saved files.** Everything VibeCraft saves as JSON goes through `config/SafeFiles`: written beside the old file and then swapped, so a crash leaves one of the two whole. One damaged automation or script does not stop the others from loading. Automations share one file, so a damaged one is first copied to `automations.json.broken`.
+
+**Locks.** `Automations` may call `ScriptManager` while holding its own lock, never the other way round.
 
 **API client.** Plain JDK HTTP and Gson, not Anthropic's Java SDK: the SDK brings Kotlin and Jackson, which would clash with Kotlin for Forge inside the game.
 

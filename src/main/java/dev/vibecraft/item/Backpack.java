@@ -130,13 +130,11 @@ public final class Backpack extends Item {
 
     /** Six rows of the current page over the player's inventory. */
     public static final class Menu extends AbstractContainerMenu {
-        private final Container vault;
         private final UUID id;
         private final DataSlot page = DataSlot.standalone();
 
         Menu(int window, Inventory inv, Container vault, UUID id) {
             super(MENU.get(), window);
-            this.vault = vault;
             this.id = id;
             addDataSlot(page);
             for (int i = 0; i < SLOTS; i++) addSlot(new PageSlot(vault, i, 8 + i % 9 * 18, 18 + i / 9 * 18));

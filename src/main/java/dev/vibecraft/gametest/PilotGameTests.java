@@ -52,7 +52,7 @@ public final class PilotGameTests {
             CompletableFuture<Void> done = new CompletableFuture<>();
             service.finish(task);
             task.level.getServer().submit(() -> {
-                try { service.undo(() -> done.complete(null)); } catch (Exception e) { done.completeExceptionally(e); }
+                try { service.undo(result -> done.complete(null)); } catch (Exception e) { done.completeExceptionally(e); }
             }).get();
             done.get();
         }

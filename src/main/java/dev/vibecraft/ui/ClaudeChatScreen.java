@@ -9,6 +9,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import org.lwjgl.glfw.GLFW;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -20,7 +21,7 @@ public final class ClaudeChatScreen extends Screen {
     private static final String[] IDEAS = {"castle", "village", "gear", "army", "surprise"}, SPEEDS = {"instant", "normal", "cinematic"};
     private static final List<Line> LINES = new ArrayList<>();
     /** What the current task did before the step it is at. */
-    private static final java.util.ArrayDeque<String> STEPS = new java.util.ArrayDeque<>();
+    private static final ArrayDeque<String> STEPS = new ArrayDeque<>();
     private static String status = "", draft = "", model = "", modelState = "", modelDetail = "";
     private static int speed = 1;
 
@@ -211,11 +212,23 @@ public final class ClaudeChatScreen extends Screen {
             for (int i = 0; i < Math.min(3, why.size()); i++) g.drawString(font, why.get(i), left + 14, top + 35 + i * 9, Style.TEXT, false);
         }
         int steps = STEPS.size() * 10;
-        int areaTop = top + (offline() ? 86 : 25), areaBottom = top + h - (busy ? 72 + steps : 50), y = areaBottom + scroll, total = 0;
+        drawLines(g, top + (offline() ? 86 : 25), top + h - (busy ? 72 + steps : 50), now);
+
+        if (LINES.isEmpty() && !busy && !offline() && !picking) {
+            Style.center(g, text("welcome"), left + w / 2, top + 44, Style.TEXT);
+            Style.center(g, text("welcome2"), left + w / 2, top + 57, Style.DIM);
+        }
+        if (busy) drawProgress(g, top + h - 68 - steps);
+        int iy = top + h - 44;
+        Style.box(g, left + 6, iy, w - 51, 18, Style.SURFACE, input.isFocused() ? Style.BLUE : Style.LINE);
+        if (pickerHeight > 0) Style.box(g, left + 7, top + 25, w - 14, pickerHeight + 3, Style.SURFACE, Style.LINE_STRONG);
+    }
+
+    /** The conversation from the newest line upwards. Your messages sit in a box on the right; answers are plain text, like in a document. */
+    private void drawLines(GuiGraphics g, int areaTop, int areaBottom, long now) {
+        int y = areaBottom + scroll, total = 0;
         g.enableScissor(left, areaTop, left + w, areaBottom);
-        for (int i = LINES.size() - 1; i >= 0; i--) {
-            Line l = LINES.get(i);
-            // Your messages sit in a box on the right; answers are plain text, like in a document.
+        for (Line l : LINES.reversed()) {
             List<FormattedCharSequence> rows = font.split(Component.literal(l.text), l.mine ? w - 56 : w - 24);
             int bh = rows.size() * 10 + (l.mine ? 8 : 2), bw = rows.stream().mapToInt(font::width).max().orElse(0) + 14;
             y -= bh + 8;
@@ -228,26 +241,19 @@ public final class ClaudeChatScreen extends Screen {
         }
         g.disableScissor();
         contentHeight = total;
+    }
 
-        if (LINES.isEmpty() && !busy && !offline() && !picking) {
-            Style.center(g, text("welcome"), left + w / 2, top + 44, Style.TEXT);
-            Style.center(g, text("welcome2"), left + w / 2, top + 57, Style.DIM);
+    /** What the AI did last and what it does now. */
+    private void drawProgress(GuiGraphics g, int y) {
+        Style.divider(g, left, y, w);
+        Style.bar(g, left, y, w, BuildOverlay.progress());
+        for (String step : STEPS) {
+            Style.dot(g, left + 13, y + 8, Style.mix(Style.BASE, Style.GREEN, 0.7f));
+            g.drawString(font, font.plainSubstrByWidth(step, w - 36), left + 22, y + 6, Style.FAINT, false);
+            y += 10;
         }
-        if (busy) {
-            int cy = top + h - 68 - steps;
-            Style.divider(g, left, cy, w);
-            Style.bar(g, left, cy, w, BuildOverlay.progress());
-            for (String step : STEPS) {
-                Style.dot(g, left + 13, cy + 8, Style.mix(Style.BASE, Style.GREEN, 0.7f));
-                g.drawString(font, font.plainSubstrByWidth(step, w - 36), left + 22, cy + 6, Style.FAINT, false);
-                cy += 10;
-            }
-            Style.dot(g, left + 13, cy + 8, Style.CYAN);
-            g.drawString(font, font.plainSubstrByWidth(status, w - 36), left + 22, cy + 6, Style.TEXT, false);
-        }
-        int iy = top + h - 44;
-        Style.box(g, left + 6, iy, w - 51, 18, Style.SURFACE, input.isFocused() ? Style.BLUE : Style.LINE);
-        if (pickerHeight > 0) Style.box(g, left + 7, top + 25, w - 14, pickerHeight + 3, Style.SURFACE, Style.LINE_STRONG);
+        Style.dot(g, left + 13, y + 8, Style.CYAN);
+        g.drawString(font, font.plainSubstrByWidth(status, w - 36), left + 22, y + 6, Style.TEXT, false);
     }
 
     @Override

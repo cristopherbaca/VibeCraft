@@ -6,6 +6,7 @@ import com.google.gson.JsonParser;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.ConnectException;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -17,6 +18,10 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
@@ -25,6 +30,8 @@ import java.util.stream.Stream;
 /** Requests to a model service: retries, cancelling, dead connections and readable errors. Blocks; never call it on a game thread. */
 public final class Http {
     private static final int ATTEMPTS = 4;
+    /** Characters of an answer that is kept as text. Far above any real one. */
+    private static final int MAX_TEXT = 64 << 20;
     private static final HttpClient CLIENT = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build(); // follows no redirects, so a key goes nowhere else
 
     /** Takes one line of a streamed reply. */
@@ -34,6 +41,15 @@ public final class Http {
         boolean complete();
     }
 
+    /** Keeps the text as it came. */
+    private static final class Text implements Lines {
+        private final StringBuilder all = new StringBuilder();
+
+        @Override public void accept(String line) { if (all.length() < MAX_TEXT) all.append(line).append('\n'); }
+        @Override public boolean complete() { return !all.isEmpty(); }
+        @Override public String toString() { return all.toString(); }
+    }
+
     /** The payload of a server-sent event line, or empty for any other line. */
     static String data(String line) { return line.startsWith("data:") ? line.substring(5).strip() : ""; }
 
@@ -41,6 +57,9 @@ public final class Http {
     private final Map<String, String> headers = new LinkedHashMap<>();
     private final Duration idle;
     private final String key;
+
+    /** For services that take the key as "Authorization: Bearer ...". */
+    static Http bearer(AiProvider p, Connection c, Supplier<String> secret) throws AiException { return new Http(p, c, secret, "Authorization", "Bearer ", Map.of()); }
 
     /** @param keyHeader header that carries the key, and what stands before the key in it */
     Http(AiProvider p, Connection c, Supplier<String> secret, String keyHeader, String prefix, Map<String, String> fixed) throws AiException {
@@ -84,7 +103,7 @@ public final class Http {
         try {
             URI uri = URI.create(u);
             if (uri.getHost() != null && ("http".equals(uri.getScheme()) || "https".equals(uri.getScheme())) && uri.getUserInfo() == null) return u;
-        } catch (IllegalArgumentException ignored) { }
+        } catch (IllegalArgumentException e) { /* said below */ }
         throw new AiException(AiException.Kind.BAD_REQUEST, "That is not a usable address: it should look like http://127.0.0.1:11434 or https://example.com/v1");
     }
 
@@ -126,12 +145,7 @@ public final class Http {
 
     /** Sends a whole request and waits for a whole reply, however long it takes. */
     JsonObject ask(String path, JsonObject body, BooleanSupplier cancelled) throws AiException, InterruptedException {
-        StringBuilder all = new StringBuilder();
-        stream(path, body, cancelled, () -> { all.setLength(0); return new Lines() {
-            @Override public void accept(String line) { all.append(line).append('\n'); }
-            @Override public boolean complete() { return all.length() > 0; }
-        }; });
-        return object(all.toString());
+        return object(stream(path, body, cancelled, Text::new).toString());
     }
 
     <T extends Lines> T stream(String path, JsonObject body, BooleanSupplier cancelled, Supplier<T> reader) throws AiException, InterruptedException {
@@ -152,27 +166,29 @@ public final class Http {
                         continue;
                     }
                     int status = response.statusCode();
-                    AiException problem = failure(status, String.join("\n", lines.toList()));
+                    Text error = new Text();
+                    read(lines, error, cancelled);
+                    AiException problem = failure(status, error.toString());
                     boolean retry = (status == 408 || status == 409 || status == 429 || status >= 500) && !problem.getMessage().contains("credit");
                     if (!retry || attempt == ATTEMPTS) throw problem;
                     pause(Math.min(response.headers().firstValue("retry-after").map(Http::seconds).orElse(1L << attempt), 60), cancelled);
                 }
             } catch (IOException | UncheckedIOException e) {
                 if (cancelled.getAsBoolean()) throw new InterruptedException();
-                if (attempt == ATTEMPTS || e instanceof java.net.ConnectException) throw offline(); // nobody listens there: waiting will not help
+                if (attempt == ATTEMPTS || e instanceof ConnectException) throw offline(); // nobody listens there: waiting will not help
                 pause(1L << attempt, cancelled);
             } finally { pending.cancel(true); }
         }
     }
 
-    private <T> T await(java.util.concurrent.CompletableFuture<T> f, BooleanSupplier cancelled) throws IOException, InterruptedException {
+    private <T> T await(CompletableFuture<T> f, BooleanSupplier cancelled) throws IOException, InterruptedException {
         long end = System.nanoTime() + Math.max(idle.toNanos(), Duration.ofMinutes(10).toNanos()); // some services answer only when they are done
         while (true) {
-            try { return f.get(200, java.util.concurrent.TimeUnit.MILLISECONDS); }
-            catch (java.util.concurrent.TimeoutException e) {
+            try { return f.get(200, TimeUnit.MILLISECONDS); }
+            catch (TimeoutException e) {
                 if (cancelled.getAsBoolean()) throw new InterruptedException();
                 if (System.nanoTime() > end) throw new IOException("no answer");
-            } catch (java.util.concurrent.ExecutionException e) { throw e.getCause() instanceof IOException io ? io : new IOException(e.getCause()); }
+            } catch (ExecutionException e) { throw e.getCause() instanceof IOException io ? io : new IOException(e.getCause()); }
         }
     }
 
@@ -206,7 +222,7 @@ public final class Http {
         try {
             JsonElement error = JsonParser.parseString(body).getAsJsonObject().get("error");
             detail = error.isJsonObject() ? error.getAsJsonObject().get("message").getAsString() : error.getAsString();
-        } catch (RuntimeException ignored) { }
+        } catch (RuntimeException e) { /* not every service explains itself in JSON; the status says enough */ }
         if (key.length() > 3) detail = detail.replace(key, "***");
         detail = detail.replaceAll("\\b(sk-|AIza)[A-Za-z0-9_*.-]{6,}", "***"); // some services repeat part of the key
         if (detail.length() > 400) detail = detail.substring(0, 400) + "...";

@@ -90,47 +90,47 @@ public final class Schema {
     public static void validate(JsonObject schema, JsonElement value, String path) {
         String type = schema.get("type").getAsString();
         switch (type) {
-            case "object" -> {
-                if (value == null || !value.isJsonObject()) throw bad(path, "must be an object");
-                if (!schema.has("properties")) return;
-                JsonObject obj = value.getAsJsonObject();
-                JsonObject props = schema.getAsJsonObject("properties");
-                for (JsonElement r : schema.getAsJsonArray("required"))
-                    if (!obj.has(r.getAsString()) || obj.get(r.getAsString()).isJsonNull()) throw bad(join(path, r.getAsString()), "is required");
-                for (var e : obj.entrySet()) {
-                    if (!props.has(e.getKey())) throw bad(join(path, e.getKey()), "is not a known argument; allowed: " + props.keySet());
-                    validate(props.getAsJsonObject(e.getKey()), e.getValue(), join(path, e.getKey()));
-                }
-            }
-            case "array" -> {
-                if (value == null || !value.isJsonArray()) throw bad(path, "must be an array");
-                JsonArray a = value.getAsJsonArray();
-                if (schema.has("maxItems") && a.size() > schema.get("maxItems").getAsInt())
-                    throw bad(path, "has " + a.size() + " items; the maximum is " + schema.get("maxItems").getAsInt());
-                if (schema.has("minItems") && a.size() < schema.get("minItems").getAsInt())
-                    throw bad(path, "needs at least " + schema.get("minItems").getAsInt() + " items");
-                for (int i = 0; i < a.size(); i++) validate(schema.getAsJsonObject("items"), a.get(i), path + "[" + i + "]");
-            }
-            case "integer" -> {
-                if (!isPrimitive(value) || !value.getAsJsonPrimitive().isNumber()) throw bad(path, "must be an integer");
-                double d = value.getAsDouble();
-                if (d != Math.rint(d) || Math.abs(d) > Integer.MAX_VALUE) throw bad(path, "must be an integer");
-                if (schema.has("minimum") && d < schema.get("minimum").getAsInt() || schema.has("maximum") && d > schema.get("maximum").getAsInt())
-                    throw bad(path, "must be between " + schema.get("minimum") + " and " + schema.get("maximum"));
-            }
-            case "number" -> {
-                if (!isPrimitive(value) || !value.getAsJsonPrimitive().isNumber()) throw bad(path, "must be a number");
-                double d = value.getAsDouble();
-                if (!Double.isFinite(d) || d < schema.get("minimum").getAsDouble() || d > schema.get("maximum").getAsDouble()) throw bad(path, "must be between " + schema.get("minimum") + " and " + schema.get("maximum"));
-            }
+            case "object" -> validateObject(schema, value, path);
+            case "array" -> validateArray(schema, value, path);
+            case "integer", "number" -> validateNumber(schema, value, path, type.equals("integer"));
             case "boolean" -> { if (!isPrimitive(value) || !value.getAsJsonPrimitive().isBoolean()) throw bad(path, "must be true or false"); }
             case "string" -> {
                 if (!isPrimitive(value) || !value.getAsJsonPrimitive().isString()) throw bad(path, "must be a string");
-                if (schema.has("enum") && !schema.getAsJsonArray("enum").contains(new JsonPrimitive(value.getAsString())))
-                    throw bad(path, "must be one of " + schema.get("enum"));
+                if (schema.has("enum") && !schema.getAsJsonArray("enum").contains(new JsonPrimitive(value.getAsString()))) throw bad(path, "must be one of " + schema.get("enum"));
             }
             default -> throw new IllegalStateException("Unsupported schema type " + type);
         }
+    }
+
+    private static void validateObject(JsonObject schema, JsonElement value, String path) {
+        if (value == null || !value.isJsonObject()) throw bad(path, "must be an object");
+        if (!schema.has("properties")) return;
+        JsonObject object = value.getAsJsonObject(), known = schema.getAsJsonObject("properties");
+        for (JsonElement e : schema.getAsJsonArray("required")) {
+            String name = e.getAsString();
+            if (!object.has(name) || object.get(name).isJsonNull()) throw bad(join(path, name), "is required");
+        }
+        for (var e : object.entrySet()) {
+            if (!known.has(e.getKey())) throw bad(join(path, e.getKey()), "is not a known argument; allowed: " + known.keySet());
+            validate(known.getAsJsonObject(e.getKey()), e.getValue(), join(path, e.getKey()));
+        }
+    }
+
+    private static void validateArray(JsonObject schema, JsonElement value, String path) {
+        if (value == null || !value.isJsonArray()) throw bad(path, "must be an array");
+        JsonArray array = value.getAsJsonArray();
+        if (schema.has("maxItems") && array.size() > schema.get("maxItems").getAsInt()) throw bad(path, "has " + array.size() + " items; the maximum is " + schema.get("maxItems"));
+        if (schema.has("minItems") && array.size() < schema.get("minItems").getAsInt()) throw bad(path, "needs at least " + schema.get("minItems") + " items");
+        for (int i = 0; i < array.size(); i++) validate(schema.getAsJsonObject("items"), array.get(i), path + "[" + i + "]");
+    }
+
+    private static void validateNumber(JsonObject schema, JsonElement value, String path, boolean whole) {
+        String problem = whole ? "must be an integer" : "must be a number";
+        if (!isPrimitive(value) || !value.getAsJsonPrimitive().isNumber()) throw bad(path, problem);
+        double d = value.getAsDouble();
+        if (!Double.isFinite(d) || whole && (d != Math.rint(d) || Math.abs(d) > Integer.MAX_VALUE)) throw bad(path, problem);
+        if (schema.has("minimum") && d < schema.get("minimum").getAsDouble() || schema.has("maximum") && d > schema.get("maximum").getAsDouble())
+            throw bad(path, "must be between " + schema.get("minimum") + " and " + schema.get("maximum"));
     }
 
     private static boolean isPrimitive(JsonElement e) { return e != null && e.isJsonPrimitive(); }

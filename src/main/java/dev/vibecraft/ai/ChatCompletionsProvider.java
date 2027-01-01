@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -23,7 +24,7 @@ class ChatCompletionsProvider implements AiProvider {
     @Override public KeyUse keyUse() { return KeyUse.OPTIONAL; }
 
     final Http http(Connection c, Supplier<String> key) throws AiException {
-        return c.keyHeader.isBlank() ? new Http(this, c, key, "Authorization", "Bearer ", Map.of()) : new Http(this, c, key, c.keyHeader, "", Map.of());
+        return c.keyHeader.isBlank() ? Http.bearer(this, c, key) : new Http(this, c, key, c.keyHeader, "", Map.of());
     }
 
     @Override public List<ModelInfo> models(Connection c, Supplier<String> key) throws AiException, InterruptedException {
@@ -32,7 +33,7 @@ class ChatCompletionsProvider implements AiProvider {
             JsonObject m = e.getAsJsonObject();
             Capabilities k = new Capabilities();
             k.contextTokens = num(m, "context_length"); // OpenRouter and some others tell; most do not
-            if (m.has("supported_parameters")) k.tools = list(m, "supported_parameters").contains(new com.google.gson.JsonPrimitive("tools"));
+            if (m.has("supported_parameters")) k.tools = list(m, "supported_parameters").contains(new JsonPrimitive("tools"));
             out.add(new ModelInfo(str(m, "id"), str(m, "name").isEmpty() ? str(m, "id") : str(m, "name"), k));
         }
         return out;
@@ -48,6 +49,8 @@ class ChatCompletionsProvider implements AiProvider {
 
     /** Puts one streamed message together. Fields this code does not know are kept, because some services want them back. */
     private static final class Message implements Http.Lines {
+        private static final int MAX_CALLS = 200;
+        private static final Set<String> KNOWN = Set.of("index", "id", "type", "function");
         final JsonObject message = obj("role", "assistant", "content", "");
         final List<JsonObject> calls = new ArrayList<>();
         String finish = "", problem = "";
@@ -58,23 +61,31 @@ class ChatCompletionsProvider implements AiProvider {
             if (data.equals("[DONE]")) { done = true; return; }
             if (!data.startsWith("{")) return;
             JsonObject e = JsonParser.parseString(data).getAsJsonObject();
-            if (e.has("error") && !e.get("error").isJsonNull()) { problem = e.get("error").isJsonObject() ? str(child(e, "error"), "message") : e.get("error").toString(); done = true; return; }
+            if (e.has("error") && !e.get("error").isJsonNull()) {
+                problem = e.get("error").isJsonObject() ? str(child(e, "error"), "message") : e.get("error").toString();
+                done = true;
+                return;
+            }
             for (JsonElement ce : list(e, "choices")) {
                 JsonObject choice = ce.getAsJsonObject(), delta = child(choice, "delta");
                 if (!str(choice, "finish_reason").isEmpty()) finish = str(choice, "finish_reason");
                 for (String field : List.of("content", "reasoning_content")) if (!str(delta, field).isEmpty()) message.addProperty(field, str(message, field) + str(delta, field));
-                for (JsonElement te : list(delta, "tool_calls")) {
-                    JsonObject part = te.getAsJsonObject();
-                    int index = num(part, "index") == null ? calls.size() : Math.clamp(num(part, "index"), 0, 200);
-                    while (calls.size() <= index) calls.add(obj("id", "", "type", "function", "function", obj("name", "", "arguments", "")));
-                    JsonObject call = calls.get(index), f = child(part, "function"), into = call.getAsJsonObject("function");
-                    if (!str(part, "id").isEmpty()) call.addProperty("id", str(part, "id"));
-                    if (!str(f, "name").isEmpty()) into.addProperty("name", str(f, "name"));
-                    if (f.has("arguments") && !f.get("arguments").isJsonNull()) into.addProperty("arguments", str(into, "arguments") + (f.get("arguments").isJsonObject() ? f.get("arguments").toString() : str(f, "arguments")));
-                    for (var extra : part.entrySet()) if (!Set.of("index", "id", "type", "function").contains(extra.getKey())) call.add(extra.getKey(), extra.getValue());
-                }
+                for (JsonElement part : list(delta, "tool_calls")) addToCall(part.getAsJsonObject());
             }
         }
+
+        /** A call comes in parts: its name first, then its arguments piece by piece. Parts without an index are complete calls. */
+        private void addToCall(JsonObject part) {
+            int index = num(part, "index") == null ? calls.size() : Math.clamp(num(part, "index"), 0, MAX_CALLS);
+            while (calls.size() <= index) calls.add(obj("id", "", "type", "function", "function", obj("name", "", "arguments", "")));
+            JsonObject call = calls.get(index), function = call.getAsJsonObject("function"), more = child(part, "function");
+            if (!str(part, "id").isEmpty()) call.addProperty("id", str(part, "id"));
+            if (!str(more, "name").isEmpty()) function.addProperty("name", str(more, "name"));
+            JsonElement arguments = more.get("arguments");
+            if (arguments != null && !arguments.isJsonNull()) function.addProperty("arguments", str(function, "arguments") + (arguments.isJsonObject() ? arguments.toString() : str(more, "arguments")));
+            for (var extra : part.entrySet()) if (!KNOWN.contains(extra.getKey())) call.add(extra.getKey(), extra.getValue());
+        }
+
         @Override public boolean complete() { return done || !finish.isEmpty(); }
     }
 
@@ -111,7 +122,7 @@ class ChatCompletionsProvider implements AiProvider {
             if (context > 0) trim(messages, context);
             Message m = Http.adapting(optional, () -> http.stream(path, body(), cancelled, Message::new));
             if (!m.problem.isEmpty()) throw new AiException(AiException.Kind.UNAVAILABLE, "The AI service reported an error: " + m.problem);
-            if (m.finish.equals("content_filter")) throw new AiException("The model declined this request. Try rephrasing it.");
+            if (m.finish.equals("content_filter")) throw declined();
             boolean cut = m.finish.equals("length");
             List<Call> calls = new ArrayList<>();
             if (!cut) for (JsonObject c : m.calls) {
@@ -133,7 +144,7 @@ class ChatCompletionsProvider implements AiProvider {
         }
 
         @Override public void results(List<Call> calls, List<ToolRunner.Result> results) {
-            for (int i = 0; i < calls.size(); i++) messages.add(obj("role", "tool", "tool_call_id", calls.get(i).id(), "content", (results.get(i).error() ? "Error: " : "") + results.get(i).text()));
+            for (int i = 0; i < calls.size(); i++) messages.add(obj("role", "tool", "tool_call_id", calls.get(i).id(), "content", content(results.get(i))));
         }
     }
 

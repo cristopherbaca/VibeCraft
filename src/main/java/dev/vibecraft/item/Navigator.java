@@ -3,7 +3,9 @@ package dev.vibecraft.item;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.vibecraft.mod.VibeCraft;
+import dev.vibecraft.ui.ClientHooks;
 import io.netty.buffer.ByteBuf;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.HolderSet;
@@ -26,7 +28,6 @@ import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
 
@@ -58,20 +59,21 @@ public final class Navigator extends Item {
 
     Navigator() { super(VibeGear.properties()); }
 
-    static void register() { }
+    /** Nothing to listen to, but the call loads this class, and that registers the compass. */
+    static void register() {}
 
     public static Places places(ItemStack s) { return s.getOrDefault(PLACES.get(), Places.NONE); }
 
     /** The screen opens on the player's own side; what it asks for comes back as {@link Action}. */
     @Override public InteractionResultHolder<ItemStack> use(Level level, Player p, InteractionHand hand) {
-        if (level.isClientSide) dev.vibecraft.ui.ClientHooks.openNavigator(hand);
+        if (level.isClientSide) ClientHooks.openNavigator();
         return InteractionResultHolder.sidedSuccess(p.getItemInHand(hand), level.isClientSide);
     }
 
     @Override public void appendHoverText(ItemStack s, TooltipContext c, List<Component> lines, TooltipFlag f) {
         VibeRanged.lore(lines, s, "compass", "compass_use");
         Point t = places(s).target();
-        if (t != null) lines.add(2, Component.literal("➤ " + t.name).withStyle(net.minecraft.ChatFormatting.WHITE));
+        if (t != null) lines.add(2, Component.literal("➤ " + t.name).withStyle(ChatFormatting.WHITE));
     }
 
     /** Client to server. "backpack" opens a carried backpack; the others work on the compass in hand. */

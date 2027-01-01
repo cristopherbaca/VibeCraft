@@ -5,12 +5,15 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import dev.vibecraft.action.Action;
 import dev.vibecraft.action.ActionRegistry;
 import dev.vibecraft.action.Permission;
 import dev.vibecraft.agent.AgentTask;
 import dev.vibecraft.agent.PilotService;
+import dev.vibecraft.config.SafeFiles;
 import dev.vibecraft.mod.VibeCraft;
 import dev.vibecraft.tool.Json;
 import dev.vibecraft.tool.Schema;
@@ -29,13 +32,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ArrayBlockingQueue;
-import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /** Behavior without code that stays in the world: steps that run at a time or after an event, and the rules of {@link Mechanics}. */
 public final class Automations {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    private static final String ID = "[a-z0-9_]{1,40}";
+    private static final int MAX_FACTOR = 100;
 
     /** What is saved. */
     private static final class Saved {
@@ -51,6 +55,23 @@ public final class Automations {
 
         /** Everything that decides what it does. */
         String hash() { return Approvals.hash("automation\n" + new Gson().toJson(this)); }
+
+        /** Null when it cannot be used. */
+        static Saved read(JsonElement e) {
+            try {
+                Saved s = GSON.fromJson(e, Saved.class);
+                return s != null && s.usable() ? s : null;
+            } catch (JsonParseException | IllegalArgumentException | ClassCastException ex) { return null; }
+        }
+
+        private boolean usable() {
+            if (id == null || !id.matches(ID)) return false;
+            if (mechanic != null) return Mechanics.NAMES.containsKey(mechanic) && factor >= 0 && factor <= MAX_FACTOR;
+            return steps != null && steps.asList().stream().allMatch(Saved::isStep) && (event == null || GameEvents.NAMES.containsKey(event))
+                    && dimension != null && ResourceLocation.tryParse(dimension) != null && origin != null && origin.length == 3;
+        }
+
+        private static boolean isStep(JsonElement e) { return e.isJsonObject() && e.getAsJsonObject().get("action") instanceof JsonPrimitive; }
     }
 
     private static final class Running {
@@ -68,7 +89,7 @@ public final class Automations {
     private final Approvals approvals;
     private final Map<String, Saved> all = new LinkedHashMap<>();
     private final Map<String, Running> running = new LinkedHashMap<>();
-    private ThreadPoolExecutor worker;
+    private ExecutorService worker;
     private volatile AgentTask working;
     private long now;
 
@@ -77,13 +98,33 @@ public final class Automations {
         this.file = file;
         this.approvals = approvals;
         try {
-            if (Files.exists(file)) for (Saved s : GSON.fromJson(Files.readString(file), Saved[].class)) if (s != null && s.id != null && (s.mechanic != null || s.steps != null)) all.put(s.id, s);
+            load();
         } catch (IOException | RuntimeException e) { VibeCraft.LOGGER.error("{} could not be read; its automations are ignored", file, e); }
+    }
+
+    /** The file belongs to the world, which may come from anywhere. Damaged entries are left out here, but not lost. */
+    private void load() throws IOException {
+        if (!Files.exists(file)) return;
+        boolean damaged = false;
+        try {
+            for (JsonElement e : JsonParser.parseString(Files.readString(file)).getAsJsonArray()) {
+                Saved s = Saved.read(e);
+                if (s != null) all.put(s.id, s);
+                else {
+                    damaged = true;
+                    VibeCraft.LOGGER.warn("Ignoring a damaged automation in {}: {}", file, e);
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            damaged = true;
+            VibeCraft.LOGGER.error("{} is not valid; its automations are ignored", file, e);
+        }
+        if (damaged) SafeFiles.keepBroken(file);
     }
 
     public synchronized void start() {
         stop();
-        worker = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new ArrayBlockingQueue<>(256), Thread.ofPlatform().daemon().name("VibeCraft automations").factory(), new ThreadPoolExecutor.DiscardPolicy());
+        worker = Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().name("VibeCraft automations").factory()); // each automation waits at most once, see trigger
         for (Saved s : all.values()) if (approvals.has(s.hash())) begin(s); else VibeCraft.LOGGER.info("The automation {} of this world is not approved on this computer: /vibe behaviors approve {}", s.id, s.id);
         rules();
     }
@@ -160,14 +201,12 @@ public final class Automations {
     }
 
     private void saveQuietly() {
-        try {
-            Files.createDirectories(file.getParent());
-            Files.writeString(file, GSON.toJson(all.values()));
-        } catch (IOException e) { VibeCraft.LOGGER.error("Automations could not be saved", e); }
+        try { SafeFiles.write(file, GSON.toJson(all.values())); }
+        catch (IOException e) { VibeCraft.LOGGER.error("Automations could not be saved", e); }
     }
 
     private synchronized JsonObject add(Saved s) throws IOException {
-        if (!s.id.matches("[a-z0-9_]{1,40}")) throw new ToolException("bad_input", "Ids are a-z, 0-9 and _, at most 40.");
+        if (!s.id.matches(ID)) throw new ToolException("bad_input", "Ids are a-z, 0-9 and _, at most 40.");
         if (!all.containsKey(s.id) && all.size() + service.scripts.size() >= service.config.maxBehaviors) throw new ToolException("There are already " + service.config.maxBehaviors + " behaviors in this world. Remove one first.");
         boolean replaced = drop(s.id);
         all.put(s.id, s);
@@ -205,7 +244,7 @@ public final class Automations {
         JsonArray out = new JsonArray();
         for (Saved s : all.values()) {
             Running r = running.get(s.id);
-            out.add(Json.object("id", s.id, "kind", s.mechanic != null ? "rule" : "automation", "description", s.description, "active", r != null, "approved", approvals.has(s.hash()) ? null : false,
+            out.add(Json.object("id", s.id, "kind", s.mechanic != null ? "rule" : "automation", "description", s.description == null ? "" : s.description, "active", r != null, "approved", approvals.has(s.hash()) ? null : false,
                     "when", s.mechanic != null ? s.mechanic + " x " + s.factor : s.event != null ? s.event : s.every > 0 ? "every " + s.every + " ticks" : "once", "filter", s.filter,
                     "runs", r == null || s.mechanic != null ? null : r.runs, "failures", r == null || r.failures == 0 ? null : r.failures, "last_error", r == null || r.lastError.isEmpty() ? null : r.lastError));
         }
@@ -233,7 +272,7 @@ public final class Automations {
         String mechanics = String.join("; ", Mechanics.NAMES.entrySet().stream().map(e -> e.getKey() + " (" + e.getValue() + ")").toList());
         actions.in("mechanics", Permission.MECHANICS).add("set_mechanic", "Changes a game mechanic permanently by a factor: 0 prevents it, 0.5 halves it, 3 triples it. Applies at once and also after a restart, until removed with remove_behavior. Mechanics and the fields 'match' can use: " + mechanics + ".",
                 Schema.object().req("id", Schema.string(), "a-z, 0-9, _. An existing one is replaced").req("description", Schema.string(), "One sentence for the player").req("mechanic", Schema.oneOf(Mechanics.NAMES.keySet().toArray(String[]::new)), "")
-                        .req("factor", Schema.number(0, 100), "").opt("match", Schema.any(), "Only when these fields match, e.g. {\"entity\": \"minecraft:player\", \"attacker\": \"minecraft:zombie\"}"), (t, a) -> {
+                        .req("factor", Schema.number(0, MAX_FACTOR), "").opt("match", Schema.any(), "Only when these fields match, e.g. {\"entity\": \"minecraft:player\", \"attacker\": \"minecraft:zombie\"}"), (t, a) -> {
                     Saved s = saved(t, a);
                     s.mechanic = a.get("mechanic").getAsString();
                     s.factor = a.get("factor").getAsDouble();
